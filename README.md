@@ -88,4 +88,4 @@ Never commit keystores or API credentials to Git.
 
 ## License
 
-MIT License. See [PRIVACY.md](PRIVACY.md) for privacy details.
+Licensed under the [MIT License](LICENSE). See [PRIVACY.md](PRIVACY.md) for privacy details.
