@@ -86,6 +86,6 @@ Set these environment variables (or properties in an untracked `gradle.propertie
 
 Never commit keystores or API credentials to Git.
 
-## License
+## License & Legal
 
-Licensed under the [MIT License](LICENSE). See [PRIVACY.md](PRIVACY.md) for privacy details.
+Licensed under the [MIT License](LICENSE). See [Terms and Conditions](TERMS.md) and [Privacy Policy](PRIVACY.md).
