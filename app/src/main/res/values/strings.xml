@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vira</string>
+    <string name="share_action_label">Scan with Vira</string>
+    <string name="notification_channel_scan_name">Scan completion</string>
+    <string name="notification_channel_scan_description">Alerts when a background VirusTotal file analysis completes.</string>
+</resources>
