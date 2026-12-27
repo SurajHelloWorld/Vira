@@ -4,6 +4,21 @@ All notable changes to **Vira** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — 2026-12-27 *(Stable)*
+
+Promotes all changes tested across `1.1.0-beta.1` through `1.1.0-beta.5` to the stable channel.
+
+### Highlights
+- **Liquid Glass UI (AGSL RuntimeShader, API 33+) with API 29–32 fallback:** Curved optical refraction, subtle convex magnification, neutral silver Fresnel edge highlights, localized touch distortion, elastic ripple, and spring press physics.
+- **Seamless monochrome metallic silk background:** Exact integer time harmonics over a 38-second cycle with zero loop jump or jitter across Dark graphite, pure-black OLED, and porcelain Light themes.
+- **Original Vira branding:** Transparent `vira_logo.png` integrated on Home, Scanning (orbital monochrome ring), Onboarding, and Settings → About. Brand mint/indigo colors live strictly on the logo mark.
+- **Redesigned screens:** Capsule Liquid Glass `Select file` button, higher-contrast `Check hash` button, balanced `3 + 2` Results action grid with dark/OLED borders, segmented `Engines / Breakdown / Details` view, flat hairline scan history with middle-ellipsis filenames, and clean monochrome Settings.
+- **Live-polled engine results:** Displays actual engines returned in each ~16s VirusTotal poll snapshot during uploads/rescans (`+X new` highlights, flagged first, expandable).
+- **Rate-limit countdown & auto-hide:** Live 1-second ticker inside `RateLimiter` that stops at `0`, hides the banner cleanly, and refreshes on app resume.
+- **Dynamic system bar icons:** Automatically switches status & navigation bar icons to dark in Light mode and light in Dark/OLED mode.
+- **Reliable Android share-sheet ("Scan with Vira"):** `singleTask` launch mode, resilient `ShareIntentParser` (`EXTRA_STREAM` as Uri/ArrayList/String, `ClipData`, `intent.data`), single-pass stream hashing, untrusted `SIZE = 0` handling, safe `Intent` extra reads, and race-free navigation.
+- **Background network resilience:** Polling pauses cleanly when the OS throttles background networking (App Freezer / Doze) and resumes automatically on return to foreground; single stale-socket retry for idempotent `GET` requests; relaxed transient `NET_CAPABILITY_VALIDATED` check.
+
 ## [1.1.0-beta.5] — 2026-12-27
 
 ### Fixed
