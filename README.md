@@ -33,7 +33,7 @@ app/src/main/java/dev/vira/app/
     model/                    # Immutable domain models & AppError
     usecase/                  # Application-scoped ScanManager
   ui/
-    components/               # ViraLogoMark, orbital scan ring, file rows, rate-limit banner
+    components/               # ViraLogoMark, Vira-Stream scan animation, file rows, rate-limit banner
     glass/                    # AGSL metallic silk shader & Liquid Glass components
     history/                  # Local scan history screen
     home/                     # Home screen, capsule Select file & Check Hash sheet

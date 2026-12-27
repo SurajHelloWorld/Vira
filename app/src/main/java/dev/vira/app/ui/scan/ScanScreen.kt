@@ -62,7 +62,7 @@ import dev.vira.app.domain.model.ScanStage
 import dev.vira.app.domain.usecase.ScanSessionState
 import dev.vira.app.ui.components.DetectionRatioBadge
 import dev.vira.app.ui.components.RateLimitBanner
-import dev.vira.app.ui.components.ViraScanIndicator
+import dev.vira.app.ui.components.ViraStreamIndicator
 import dev.vira.app.ui.components.middleEllipsis
 import dev.vira.app.ui.glass.AnimatedSilkBackground
 import dev.vira.app.ui.glass.LiquidGlassConfig
@@ -141,18 +141,18 @@ fun ScanScreen(
                 RateLimitBanner(rateLimitState = rateLimitState)
             }
 
-            // Centered Vira orbital scanning indicator
+            // Centered Vira-Stream scanning animation
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 20.dp, bottom = 8.dp),
+                    .padding(top = 6.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (state.stage != ScanStage.ERROR && state.stage != ScanStage.AWAITING_UPLOAD_CONFIRMATION) {
-                    ViraScanIndicator(
-                        progressFraction = state.progressFraction,
-                        animationsEnabled = animationsEnabled
+                    ViraStreamIndicator(
+                        animationsEnabled = animationsEnabled,
+                        size = 240.dp
                     )
                 }
 

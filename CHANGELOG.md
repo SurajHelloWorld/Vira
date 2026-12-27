@@ -4,6 +4,24 @@ All notable changes to **Vira** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] — 2026-12-27 *(Stable)*
+
+Promotes `1.1.1-beta.1` to the stable channel.
+
+### Highlights
+- **New native `Vira-Stream` scanning animation:** Replaced the orbital ring scanner on `ScanScreen` with a pure Jetpack Compose `Canvas` implementation (`ViraStreamIndicator`) — 24 horizontal silk wave chords parting around 16 file/tech/security icons gliding right-to-left under a sweeping mint → pearl → indigo sheen. Zero WebView, zero embedded SVG bloat (~22 KB Kotlin source vs. 660 KB SVG), pre-parsed reusable paths, Light/Dark theme contrast adaptation, and full reduced-motion support.
+- **Scrapped the experimental `1.2.0-beta.x` Liquid Glass (`Kyant0/Backdrop`) branch:** Cleanly restored the proven `v1.1.0` presentation layer, eliminating the circular lens/bevel artifact on the Results summary card and keeping Kotlin `2.1.20` and Compose BOM `2025.05.00` (clean R8 build, **3.6 MB** signed release APK).
+- **In-place upgrade numbering:** `versionCode = 13` (`1.1.1`) upgrades cleanly over `1.1.1-beta.1` (`12`), `1.2.0-beta.4` (`11`), and `1.1.0` (`7`) without uninstalling.
+
+## [1.1.1-beta.1] — 2026-12-27 *(Test Beta)*
+
+### Reverted
+- **Scrapped the `1.2.0-beta.1`–`beta.4` Liquid Glass (`Kyant0/Backdrop`) experiment:** Returned cleanly to the stable `v1.1.0` presentation layer, removing the extra backdrop dependency, experimental glass sliders/toggles, and the circular lens/bevel artifact on the Results summary card. Restored Kotlin `2.1.20` and Compose BOM `2025.05.00`.
+
+### Changed
+- **New native `Vira-Stream` scanning animation:** Replaced the orbital ring scanner on `ScanScreen` with a pure Jetpack Compose `Canvas` implementation of the custom `Vira-Stream` artwork — 24 horizontal silk wave chords parting around 16 file/tech/security icons gliding right-to-left under a sweeping mint → pearl → indigo sheen. Zero WebView, zero embedded SVG bloat (~22 KB source vs 660 KB SVG), pre-parsed reusable paths, Light/Dark theme contrast adaptation, and respects reduced-motion settings.
+- **Version numbering:** Set `versionCode = 12` (`1.1.1-beta.1`) so Android installs it cleanly as an in-place upgrade over both `v1.2.0-beta.4` (`versionCode = 11`) and `v1.1.0` (`versionCode = 7`).
+
 ## [1.1.0] — 2026-12-27 *(Stable)*
 
 Promotes all changes tested across `1.1.0-beta.1` through `1.1.0-beta.5` to the stable channel.

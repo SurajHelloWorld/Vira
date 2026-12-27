@@ -1,12 +1,7 @@
 package dev.vira.app.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -45,12 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -295,131 +287,6 @@ fun DetectionRatioBadge(stats: DetectionStats, modifier: Modifier = Modifier) {
             text = if (stats.reportingEnginesCount > 0) stats.ratioText else "—",
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
             color = accent
-        )
-    }
-}
-
-/**
- * Minimalist scanning indicator featuring the original Vira icon surrounded
- * by a thin orbital progress ring with subtle mint and indigo reflections.
- */
-@Composable
-fun ViraScanIndicator(
-    progressFraction: Float?,
-    animationsEnabled: Boolean,
-    modifier: Modifier = Modifier,
-    ringSize: Dp = 172.dp
-) {
-    val palette = ViraThemeTokens.palette
-    val reducedMotion = ViraThemeTokens.reducedMotion
-    val animate = animationsEnabled && !reducedMotion
-
-    val orbitAngle by if (animate) {
-        rememberInfiniteTransition(label = "scan_orbit").animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2800, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "orbit_angle"
-        )
-    } else {
-        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    }
-
-    val breathe by if (animate) {
-        rememberInfiniteTransition(label = "scan_breathe").animateFloat(
-            initialValue = 0.96f,
-            targetValue = 1.04f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "breathe"
-        )
-    } else {
-        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
-    }
-
-    val animatedProgress by animateFloatAsState(
-        targetValue = progressFraction ?: 0f,
-        animationSpec = tween(durationMillis = if (animate) 220 else 0, easing = FastOutSlowInEasing),
-        label = "determinate_progress"
-    )
-
-    val trackColor = palette.divider
-    val ringColor = if (palette.isDark) Color(0xFFE6E8EC) else Color(0xFF1D2026)
-    val ringBrush = Brush.sweepGradient(
-        colors = listOf(
-            ringColor.copy(alpha = 0.04f),
-            ringColor.copy(alpha = 0.28f),
-            ringColor.copy(alpha = 0.85f),
-            ringColor.copy(alpha = 0.04f)
-        )
-    )
-
-    Box(
-        modifier = modifier.size(ringSize),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = 2.6.dp.toPx()
-            val inset = strokePx + 6.dp.toPx()
-            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-            val topLeft = Offset(inset, inset)
-
-            // Outer subtle halo ring
-            drawCircle(
-                color = palette.hairline,
-                radius = (size.minDimension / 2f) - 1.dp.toPx(),
-                style = Stroke(width = 0.75.dp.toPx())
-            )
-
-            // Base track
-            drawArc(
-                color = trackColor,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-
-            if (progressFraction != null) {
-                // Real determinate arc (hashing / uploading)
-                drawArc(
-                    color = ringColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * animatedProgress.coerceIn(0f, 1f),
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx + 0.6.dp.toPx(), cap = StrokeCap.Round)
-                )
-            } else {
-                // Smooth orbital indeterminate arc (server analysis / checking)
-                rotate(degrees = orbitAngle) {
-                    drawArc(
-                        brush = ringBrush,
-                        startAngle = 0f,
-                        sweepAngle = 290f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                    )
-                }
-            }
-        }
-
-        ViraLogoMark(
-            size = 54.dp,
-            modifier = Modifier.graphicsLayer {
-                scaleX = breathe
-                scaleY = breathe
-            }
         )
     }
 }
