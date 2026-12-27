@@ -119,13 +119,17 @@ class MainActivity : ComponentActivity() {
         app.isAppInForeground = false
     }
 
+    private val handledShareIntents = mutableSetOf<String>()
+
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
 
         // Handle tap on a background scan completion notification
-        val reportSha = intent.getStringExtra(ScanNotificationHelper.EXTRA_OPEN_REPORT_SHA256)
+        val reportSha = runCatching {
+            intent.getStringExtra(ScanNotificationHelper.EXTRA_OPEN_REPORT_SHA256)
+        }.getOrNull()
         if (!reportSha.isNullOrBlank()) {
-            intent.removeExtra(ScanNotificationHelper.EXTRA_OPEN_REPORT_SHA256)
+            runCatching { intent.removeExtra(ScanNotificationHelper.EXTRA_OPEN_REPORT_SHA256) }
             lifecycleScope.launch {
                 val cached = app.scanRepository.getCachedReportBySha256(reportSha)
                 if (cached != null) {
@@ -137,14 +141,21 @@ class MainActivity : ComponentActivity() {
         }
 
         // Prevent re-processing the same share intent across configuration changes
-        if (intent.getBooleanExtra(EXTRA_SHARE_INTENT_HANDLED, false)) {
+        val alreadyHandled = runCatching {
+            intent.getBooleanExtra(EXTRA_SHARE_INTENT_HANDLED, false)
+        }.getOrDefault(false)
+        if (alreadyHandled) {
             return
         }
 
         // Handle ACTION_SEND / ACTION_SEND_MULTIPLE file share directly to ScanScreen
         val sharedUris = ShareIntentParser.extractUris(intent)
         if (sharedUris.isNotEmpty()) {
-            intent.putExtra(EXTRA_SHARE_INTENT_HANDLED, true)
+            val fingerprint = "${intent.action}|${sharedUris.joinToString(",")}|${System.identityHashCode(intent)}"
+            if (!handledShareIntents.add(fingerprint)) {
+                return
+            }
+            runCatching { intent.putExtra(EXTRA_SHARE_INTENT_HANDLED, true) }
             sharedUris.forEach { uri -> tryKeepReadPermission(uri) }
             app.scanManager.startFilesScan(sharedUris)
             pendingRouteEvent.value = RouteRequest(Routes.SCAN, ++routeRequestSeq)

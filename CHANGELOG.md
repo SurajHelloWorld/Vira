@@ -4,6 +4,18 @@ All notable changes to **Vira** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0-beta.5] — 2026-12-27
+
+### Fixed
+- **Share-sheet handling for Chrome Downloads, ZArchiver, and virtual/single-use URIs:**
+  - `FileMetadataReader` no longer pre-opens and closes the shared stream via `openAssetFileDescriptor()` before hashing; `ScanManager` now opens `openInputStream()` **once** in a single pass and computes actual byte size from the stream itself.
+  - Stopped trusting providers that report `SIZE = 0` before reading the stream — `ZeroByteFile` is now only raised if the stream actually yields `0` bytes, and upload size limits use `resolvedSize`.
+  - Wrapped `Intent` extra reads/writes in `MainActivity.handleIncomingIntent()` with `runCatching` and added an in-memory handled fingerprint set so unknown Parcelable extras from third-party apps (e.g. ZArchiver / Chrome) never trigger `BadParcelableException`.
+  - Caught `IllegalArgumentException` from misbehaving `ContentProvider`s during stream opening cleanly.
+
+### Changed
+- **Home screen "Check hash" button contrast:** Upgraded from faint muted text to a refined secondary button with lifted translucent fill (`8%` dark / `9%` OLED / `88%` light), crisp `0.75dp` hairline border, primary text/icon color, and trailing arrow indicator.
+
 ## [1.1.0-beta.4] — 2026-12-27
 
 ### Fixed

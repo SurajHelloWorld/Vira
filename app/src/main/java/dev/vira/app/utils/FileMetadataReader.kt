@@ -54,31 +54,14 @@ object FileMetadataReader {
 
             val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
 
-            // Try AssetFileDescriptor first to capture length when SIZE column is absent.
-            var streamVerified = false
-            val afdResult = runCatching {
-                contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                    if (rawSize == null && afd.length >= 0L) {
-                        rawSize = afd.length
-                    }
-                    streamVerified = true
-                }
-            }
-
-            // Fall back directly to openInputStream if AFD returned null or threw (common on virtual/pipe URIs).
-            if (!streamVerified || afdResult.isFailure) {
-                contentResolver.openInputStream(uri)?.use {
-                    streamVerified = true
-                } ?: return Result.failure(
-                    afdResult.exceptionOrNull() ?: FileNotFoundException("Unable to open shared file stream")
-                )
-            }
+            // Do not trust providers reporting SIZE = 0; verify actual bytes while hashing.
+            val trustedSize = rawSize?.takeIf { it > 0L }
 
             Result.success(
                 FileMetadata(
                     uri = uri,
                     displayName = sanitizeFileName(rawName),
-                    sizeBytes = rawSize,
+                    sizeBytes = trustedSize,
                     mimeType = mimeType?.takeIf { it.isNotBlank() }
                 )
             )

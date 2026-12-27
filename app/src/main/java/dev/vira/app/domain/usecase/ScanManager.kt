@@ -422,19 +422,7 @@ class ScanManager(private val app: ViraApp) {
             return
         }
 
-        if (metadata.sizeBytes == 0L) {
-            _state.update {
-                it.copy(
-                    stage = ScanStage.ERROR,
-                    fileName = metadata.displayName,
-                    fileSizeBytes = 0L,
-                    error = AppError.ZeroByteFile
-                )
-            }
-            return
-        }
-
-        // Stage 2: Streaming SHA-256 hash calculation
+        // Stage 2: Streaming SHA-256 hash calculation (single stream open)
         _state.update {
             it.copy(
                 stage = ScanStage.CALCULATING_HASH,
@@ -448,13 +436,15 @@ class ScanManager(private val app: ViraApp) {
             )
         }
 
-        val sha256 = try {
+        val (sha256, actualBytesRead) = try {
             withContext(Dispatchers.IO) {
                 contentResolver.openInputStream(uri)?.use { stream ->
-                    HashUtils.sha256(
+                    var countedBytes = 0L
+                    val hash = HashUtils.sha256(
                         inputStream = stream,
                         totalBytes = metadata.sizeBytes,
                         onProgress = { bytesRead, total ->
+                            countedBytes = bytesRead
                             _state.update {
                                 if (it.stage == ScanStage.CALCULATING_HASH) {
                                     it.copy(
@@ -466,7 +456,8 @@ class ScanManager(private val app: ViraApp) {
                             }
                         }
                     )
-                } ?: throw FileNotFoundException()
+                    hash to countedBytes
+                } ?: throw FileNotFoundException("Content resolver returned null stream")
             }
         } catch (_: CancellationException) {
             return
@@ -476,15 +467,33 @@ class ScanManager(private val app: ViraApp) {
         } catch (_: FileNotFoundException) {
             _state.update { it.copy(stage = ScanStage.ERROR, error = AppError.FileMissing) }
             return
+        } catch (_: IllegalArgumentException) {
+            _state.update { it.copy(stage = ScanStage.ERROR, error = AppError.FileUnreadable) }
+            return
         } catch (_: IOException) {
             _state.update { it.copy(stage = ScanStage.ERROR, error = AppError.FileUnreadable) }
             return
         }
 
+        if (actualBytesRead == 0L) {
+            _state.update {
+                it.copy(
+                    stage = ScanStage.ERROR,
+                    fileName = metadata.displayName,
+                    fileSizeBytes = 0L,
+                    error = AppError.ZeroByteFile
+                )
+            }
+            return
+        }
+
+        val resolvedSize = metadata.sizeBytes ?: actualBytesRead
+
         // Stage 3: Hash-first lookup (local cache -> VirusTotal GET /files/{sha256})
         _state.update {
             it.copy(
                 stage = ScanStage.CHECKING_REPORT,
+                fileSizeBytes = resolvedSize,
                 sha256 = sha256,
                 isIndeterminate = true,
                 statusDetail = "Checking VirusTotal for an existing report"
@@ -512,7 +521,7 @@ class ScanManager(private val app: ViraApp) {
 
             ApiResult.NotFound -> {
                 val settings = preferences.current()
-                val size = metadata.sizeBytes
+                val size = resolvedSize
                 when {
                     settings.hashLookupOnly -> {
                         _state.update {
@@ -522,7 +531,7 @@ class ScanManager(private val app: ViraApp) {
                             )
                         }
                     }
-                    size != null && size > VirusTotalApiClient.MAX_UPLOAD_LIMIT_BYTES -> {
+                    size > VirusTotalApiClient.MAX_UPLOAD_LIMIT_BYTES -> {
                         _state.update {
                             it.copy(
                                 stage = ScanStage.ERROR,

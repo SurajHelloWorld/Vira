@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -370,30 +371,53 @@ fun HomeScreen(
                 }
             }
 
-            // Understated "Check hash" action directly below primary control
+            // Refined "Check hash" secondary button with clear contrast
             item(key = "check_hash_action") {
+                val shape = RoundedCornerShape(16.dp)
+                val bgColor = when {
+                    palette.isOled -> Color.White.copy(alpha = 0.09f)
+                    palette.isDark -> Color.White.copy(alpha = 0.08f)
+                    else -> Color.White.copy(alpha = 0.88f)
+                }
+                val borderColor = if (palette.isDark) {
+                    Color.White.copy(alpha = 0.16f)
+                } else {
+                    Color.Black.copy(alpha = 0.12f)
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 14.dp, bottom = 32.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .height(50.dp)
+                        .clip(shape)
+                        .background(bgColor)
+                        .border(width = ViraDimensions.HairlineThickness, color = borderColor, shape = shape)
                         .clickable { showHashSheet = true }
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                        .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Tag,
                         contentDescription = null,
-                        tint = palette.secondaryText,
-                        modifier = Modifier.size(20.dp)
+                        tint = palette.primaryText,
+                        modifier = Modifier.size(19.dp)
                     )
                     Text(
                         text = "Check hash",
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                        color = palette.secondaryText
+                        color = palette.primaryText,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = null,
+                        tint = palette.secondaryText,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
+                Spacer(modifier = Modifier.height(30.dp))
             }
 
             // Flat Recent Scans section
