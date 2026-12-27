@@ -4,13 +4,12 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -100,7 +99,6 @@ private enum class EngineFilter(val label: String) {
     OTHER("Other")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResultsScreen(
     report: FileReport,
@@ -330,31 +328,57 @@ fun ResultsScreen(
                 }
             }
 
-            // Compact wrapped action buttons
+            // Balanced full-width 2-row action grid (3 + 2)
             item(key = "actions_row") {
-                FlowRow(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ActionPill(Icons.Outlined.ContentCopy, "Copy SHA-256") {
-                        copyText("SHA-256", report.sha256)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ActionPill(
+                            icon = Icons.Outlined.ContentCopy,
+                            label = "Copy hash",
+                            modifier = Modifier.weight(1f),
+                            onClick = { copyText("SHA-256", report.sha256) }
+                        )
+                        ActionPill(
+                            icon = Icons.Outlined.Link,
+                            label = "Copy link",
+                            modifier = Modifier.weight(1f),
+                            onClick = { copyText("Report link", report.reportUrl) }
+                        )
+                        ActionPill(
+                            icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                            label = "Open VT",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(report.reportUrl)))
+                                }
+                            }
+                        )
                     }
-                    ActionPill(Icons.Outlined.Link, "Copy link") {
-                        copyText("Report link", report.reportUrl)
-                    }
-                    ActionPill(Icons.AutoMirrored.Outlined.OpenInNew, "Open on VT") {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(report.reportUrl)))
-                        }
-                    }
-                    ActionPill(Icons.Outlined.Refresh, "Reanalyse") {
-                        onReanalyse(report)
-                    }
-                    ActionPill(Icons.Outlined.DocumentScanner, "Scan another") {
-                        onScanAnother()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ActionPill(
+                            icon = Icons.Outlined.Refresh,
+                            label = "Reanalyse",
+                            modifier = Modifier.weight(1f),
+                            onClick = { onReanalyse(report) }
+                        )
+                        ActionPill(
+                            icon = Icons.Outlined.DocumentScanner,
+                            label = "Scan another",
+                            modifier = Modifier.weight(1f),
+                            onClick = onScanAnother
+                        )
                     }
                 }
             }
@@ -570,19 +594,50 @@ fun ResultsScreen(
 }
 
 @Composable
-private fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ActionPill(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     val palette = ViraThemeTokens.palette
+    val shape = RoundedCornerShape(14.dp)
+    val bgColor = when {
+        palette.isOled -> Color.White.copy(alpha = 0.095f)
+        palette.isDark -> Color.White.copy(alpha = 0.085f)
+        else -> Color.White.copy(alpha = 0.88f)
+    }
+    val borderColor = if (palette.isDark) {
+        Color.White.copy(alpha = 0.16f)
+    } else {
+        Color.Black.copy(alpha = 0.12f)
+    }
+
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.elevatedSurface.copy(alpha = if (palette.isDark) 0.72f else 0.92f))
+        modifier = modifier
+            .height(42.dp)
+            .clip(shape)
+            .background(bgColor)
+            .border(width = ViraDimensions.HairlineThickness, color = borderColor, shape = shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
     ) {
-        Icon(icon, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(14.dp))
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = palette.primaryText)
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = palette.primaryText,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = palette.primaryText,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
