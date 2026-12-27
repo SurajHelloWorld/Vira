@@ -13,12 +13,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.vira.app.data.api.ApiResult
 import dev.vira.app.data.preferences.UserSettings
@@ -44,12 +46,16 @@ private object Routes {
     const val SETTINGS = "settings"
 }
 
+private data class RouteRequest(val route: String, val id: Long)
+
 private const val EICAR_SHA256 = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
+private const val EXTRA_SHARE_INTENT_HANDLED = "dev.vira.app.EXTRA_SHARE_INTENT_HANDLED"
 
 class MainActivity : ComponentActivity() {
 
     private val app by lazy { application as ViraApp }
-    private val pendingRouteEvent = MutableStateFlow<String?>(null)
+    private var routeRequestSeq = 0L
+    private val pendingRouteEvent = MutableStateFlow<RouteRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -83,7 +89,11 @@ class MainActivity : ComponentActivity() {
                     recentHistory = recentHistory,
                     allHistory = allHistory,
                     pendingRoute = pendingRoute,
-                    onConsumePendingRoute = { pendingRouteEvent.value = null }
+                    onConsumePendingRoute = { consumedId ->
+                        if (pendingRouteEvent.value?.id == consumedId) {
+                            pendingRouteEvent.value = null
+                        }
+                    }
                 )
             }
         }
@@ -119,20 +129,24 @@ class MainActivity : ComponentActivity() {
                 val cached = app.scanRepository.getCachedReportBySha256(reportSha)
                 if (cached != null) {
                     app.scanManager.openCachedReport(cached)
-                    pendingRouteEvent.value = Routes.RESULTS
+                    pendingRouteEvent.value = RouteRequest(Routes.RESULTS, ++routeRequestSeq)
                 }
             }
+            return
+        }
+
+        // Prevent re-processing the same share intent across configuration changes
+        if (intent.getBooleanExtra(EXTRA_SHARE_INTENT_HANDLED, false)) {
             return
         }
 
         // Handle ACTION_SEND / ACTION_SEND_MULTIPLE file share directly to ScanScreen
         val sharedUris = ShareIntentParser.extractUris(intent)
         if (sharedUris.isNotEmpty()) {
+            intent.putExtra(EXTRA_SHARE_INTENT_HANDLED, true)
             sharedUris.forEach { uri -> tryKeepReadPermission(uri) }
-            // Clear action so screen rotation doesn't re-trigger the same share intent
-            intent.action = Intent.ACTION_MAIN
             app.scanManager.startFilesScan(sharedUris)
-            pendingRouteEvent.value = Routes.SCAN
+            pendingRouteEvent.value = RouteRequest(Routes.SCAN, ++routeRequestSeq)
         }
     }
 
@@ -152,10 +166,12 @@ private fun ViraRoot(
     rateLimitState: dev.vira.app.domain.model.RateLimitState,
     recentHistory: List<dev.vira.app.data.repository.HistorySummary>,
     allHistory: List<dev.vira.app.data.repository.HistorySummary>,
-    pendingRoute: String?,
-    onConsumePendingRoute: () -> Unit
+    pendingRoute: RouteRequest?,
+    onConsumePendingRoute: (Long) -> Unit
 ) {
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
     val scope = rememberCoroutineScope()
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -185,31 +201,41 @@ private fun ViraRoot(
         }
     }
 
-    val startDestination = when {
-        pendingRoute == Routes.SCAN -> Routes.SCAN
-        pendingRoute == Routes.RESULTS -> Routes.RESULTS
-        !settings.onboardingCompleted && !hasApiKey -> Routes.ONBOARDING
-        else -> Routes.HOME
-    }
-
-    LaunchedEffect(pendingRoute) {
-        if (pendingRoute != null) {
-            navController.navigate(pendingRoute) {
-                launchSingleTop = true
-            }
-            onConsumePendingRoute()
+    val startDestination = remember {
+        when {
+            pendingRoute?.route == Routes.SCAN -> Routes.SCAN
+            pendingRoute?.route == Routes.RESULTS -> Routes.RESULTS
+            !settings.onboardingCompleted && !hasApiKey -> Routes.ONBOARDING
+            else -> Routes.HOME
         }
     }
 
-    // Automatically transition from ScanScreen to ResultsScreen when scan completes
-    LaunchedEffect(scanState.stage, scanState.completedReport) {
-        if (scanState.stage == ScanStage.COMPLETED && scanState.completedReport != null) {
-            val currentRoute = navController.currentDestination?.route
-            if (currentRoute == Routes.SCAN) {
-                navController.navigate(Routes.RESULTS) {
-                    popUpTo(Routes.SCAN) { inclusive = true }
-                    launchSingleTop = true
+    LaunchedEffect(pendingRoute?.id, currentRoute) {
+        val req = pendingRoute ?: return@LaunchedEffect
+        val activeRoute = currentRoute ?: return@LaunchedEffect
+        if (activeRoute != req.route) {
+            navController.navigate(req.route) {
+                launchSingleTop = true
+                if (req.route == Routes.SCAN || req.route == Routes.RESULTS) {
+                    popUpTo(navController.graph.startDestinationId) {
+                        inclusive = false
+                    }
                 }
+            }
+        }
+        onConsumePendingRoute(req.id)
+    }
+
+    // Automatically transition from ScanScreen to ResultsScreen when scan completes.
+    // Including currentRoute ensures fast cached hits never get stuck on ScanScreen.
+    LaunchedEffect(scanState.stage, scanState.completedReport, currentRoute) {
+        if (scanState.stage == ScanStage.COMPLETED &&
+            scanState.completedReport != null &&
+            currentRoute == Routes.SCAN
+        ) {
+            navController.navigate(Routes.RESULTS) {
+                popUpTo(Routes.SCAN) { inclusive = true }
+                launchSingleTop = true
             }
         }
     }

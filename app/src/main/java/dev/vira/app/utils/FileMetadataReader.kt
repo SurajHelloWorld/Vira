@@ -17,29 +17,33 @@ object FileMetadataReader {
 
     /**
      * Safely reads display name, byte size, and MIME type from an untrusted content URI.
-     * Never trusts missing or negative sizes and sanitizes filenames against path traversal.
+     * Resilient against OEM/third-party FileProviders that reject column projections or
+     * return null / throw on openAssetFileDescriptor().
      */
     fun read(contentResolver: ContentResolver, uri: Uri): Result<FileMetadata> {
         return try {
             var rawName: String? = null
             var rawSize: Long? = null
 
-            contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
-                        rawName = cursor.getString(nameIdx)
-                    }
-                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
-                        val size = cursor.getLong(sizeIdx)
-                        if (size >= 0L) rawSize = size
+            // Metadata query is best-effort: some ContentProviders throw on OpenableColumns projection.
+            runCatching {
+                contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
+                            rawName = cursor.getString(nameIdx)
+                        }
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                            val size = cursor.getLong(sizeIdx)
+                            if (size >= 0L) rawSize = size
+                        }
                     }
                 }
             }
@@ -50,14 +54,24 @@ object FileMetadataReader {
 
             val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
 
-            // Confirm stream can actually be opened before proceeding
-            contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                if (rawSize == null && afd.length >= 0L) {
-                    rawSize = afd.length
+            // Try AssetFileDescriptor first to capture length when SIZE column is absent.
+            var streamVerified = false
+            val afdResult = runCatching {
+                contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                    if (rawSize == null && afd.length >= 0L) {
+                        rawSize = afd.length
+                    }
+                    streamVerified = true
                 }
-            } ?: run {
-                // Some virtual providers return null for openAssetFileDescriptor; verify with openInputStream
-                contentResolver.openInputStream(uri)?.use { } ?: return Result.failure(FileNotFoundException())
+            }
+
+            // Fall back directly to openInputStream if AFD returned null or threw (common on virtual/pipe URIs).
+            if (!streamVerified || afdResult.isFailure) {
+                contentResolver.openInputStream(uri)?.use {
+                    streamVerified = true
+                } ?: return Result.failure(
+                    afdResult.exceptionOrNull() ?: FileNotFoundException("Unable to open shared file stream")
+                )
             }
 
             Result.success(
