@@ -33,14 +33,15 @@ app/src/main/java/dev/vira/app/
     model/                    # Immutable domain models & AppError
     usecase/                  # Application-scoped ScanManager
   ui/
-    components/               # Detection ring, verdict badges, rate-limit banner
+    components/               # ViraLogoMark, orbital scan ring, file rows, rate-limit banner
+    glass/                    # AGSL metallic silk shader & Liquid Glass components
     history/                  # Local scan history screen
-    home/                     # Home screen & Check Hash bottom sheet
+    home/                     # Home screen, capsule Select file & Check Hash sheet
     onboarding/               # First-launch API key onboarding
-    results/                  # Detailed VirusTotal report screen
-    scan/                     # Active scanning & upload confirmation screen
+    results/                  # Detailed report with segmented Engines/Breakdown/Details
+    scan/                     # Active scanning, live-polled engines & upload confirmation
     settings/                 # Theme, privacy, scanning, API, About settings
-    theme/                    # Material 3 Dark, OLED, Light & Dynamic color schemes
+    theme/                    # Dark graphite, OLED, Light porcelain & motion tokens
   utils/                      # HashUtils, FileMetadataReader, ShareIntentParser, NetworkMonitor, FormatUtils
 ```
 

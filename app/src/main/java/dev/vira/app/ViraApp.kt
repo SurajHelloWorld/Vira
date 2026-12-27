@@ -57,6 +57,7 @@ class ViraApp : Application() {
         database = ViraDatabase.getInstance(this)
 
         rateLimiter = RateLimiter(
+            tickerScope = applicationScope,
             onUsageUpdated = { dateKey, count ->
                 applicationScope.launch {
                     preferences.saveApiUsage(dateKey, count)

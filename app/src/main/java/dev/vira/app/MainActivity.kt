@@ -98,6 +98,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.isAppInForeground = true
+        lifecycleScope.launch {
+            app.rateLimiter.refreshState()
+        }
     }
 
     override fun onStop() {
@@ -213,7 +216,47 @@ private fun ViraRoot(
 
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = startDestination,
+        enterTransition = {
+            if (settings.animationsEnabled) {
+                androidx.compose.animation.fadeIn(
+                    androidx.compose.animation.core.tween(dev.vira.app.ui.theme.ViraMotion.ScreenTransitionDurationMs)
+                ) + androidx.compose.animation.slideInHorizontally(
+                    androidx.compose.animation.core.tween(dev.vira.app.ui.theme.ViraMotion.ScreenTransitionDurationMs)
+                ) { it / 16 }
+            } else {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(0))
+            }
+        },
+        exitTransition = {
+            if (settings.animationsEnabled) {
+                androidx.compose.animation.fadeOut(
+                    androidx.compose.animation.core.tween(dev.vira.app.ui.theme.ViraMotion.SmallStateDurationMs)
+                )
+            } else {
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(0))
+            }
+        },
+        popEnterTransition = {
+            if (settings.animationsEnabled) {
+                androidx.compose.animation.fadeIn(
+                    androidx.compose.animation.core.tween(dev.vira.app.ui.theme.ViraMotion.ScreenTransitionDurationMs)
+                )
+            } else {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(0))
+            }
+        },
+        popExitTransition = {
+            if (settings.animationsEnabled) {
+                androidx.compose.animation.fadeOut(
+                    androidx.compose.animation.core.tween(dev.vira.app.ui.theme.ViraMotion.SmallStateDurationMs)
+                ) + androidx.compose.animation.slideOutHorizontally(
+                    androidx.compose.animation.core.tween(dev.vira.app.ui.theme.ViraMotion.ScreenTransitionDurationMs)
+                ) { it / 16 }
+            } else {
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(0))
+            }
+        }
     ) {
         composable(Routes.ONBOARDING) {
             OnboardingScreen(
@@ -255,6 +298,7 @@ private fun ViraRoot(
                 activeScanState = scanState,
                 rateLimitState = rateLimitState,
                 hapticsEnabled = settings.hapticFeedback,
+                animationsEnabled = settings.animationsEnabled,
                 onSelectFileClick = { filePickerLauncher.launch(arrayOf("*/*")) },
                 onCheckHashSubmit = { hash ->
                     app.scanManager.startHashLookup(hash)
@@ -355,6 +399,7 @@ private fun ViraRoot(
         composable(Routes.HISTORY) {
             HistoryScreen(
                 items = allHistory,
+                animationsEnabled = settings.animationsEnabled,
                 onBack = { navController.popBackStack() },
                 onItemClick = { summary ->
                     scope.launch {

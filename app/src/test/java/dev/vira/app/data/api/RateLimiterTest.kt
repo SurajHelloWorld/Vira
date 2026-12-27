@@ -51,6 +51,23 @@ class RateLimiterTest {
     }
 
     @Test
+    fun refreshState_clearsCooldownWhenTimeAdvances() = runTest {
+        var now = 50_000L
+        val limiter = RateLimiter(maxPerMinute = 4, maxPerDay = 500, clockMs = { now })
+        limiter.recordRateLimited(30)
+        assertEquals(30, limiter.state.value.retryAfterSeconds)
+
+        now += 15_000L
+        limiter.refreshState()
+        assertEquals(15, limiter.state.value.retryAfterSeconds)
+
+        now += 16_000L
+        limiter.refreshState()
+        assertEquals(0, limiter.state.value.retryAfterSeconds)
+        assertEquals(false, limiter.state.value.isRateLimited)
+    }
+
+    @Test
     fun deduplicate_runsSingleRequestForConcurrentIdenticalKeys() = runTest {
         val limiter = RateLimiter()
         val calls = AtomicInteger(0)

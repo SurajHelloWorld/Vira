@@ -3,8 +3,11 @@ package dev.vira.app.ui.results
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,44 +17,40 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +58,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -72,10 +73,23 @@ import dev.vira.app.domain.model.DetectionCategory
 import dev.vira.app.domain.model.EngineResult
 import dev.vira.app.domain.model.FileReport
 import dev.vira.app.ui.components.DetectionRingIndicator
+import dev.vira.app.ui.components.middleEllipsis
 import dev.vira.app.ui.components.verdictHeadline
+import dev.vira.app.ui.glass.AnimatedSilkBackground
+import dev.vira.app.ui.glass.LiquidGlassConfig
+import dev.vira.app.ui.glass.LiquidGlassIconButton
+import dev.vira.app.ui.glass.LiquidGlassSearchBar
+import dev.vira.app.ui.glass.LiquidGlassSurface
+import dev.vira.app.ui.theme.ViraDimensions
 import dev.vira.app.ui.theme.ViraThemeTokens
 import dev.vira.app.utils.FormatUtils
 import dev.vira.app.utils.HashUtils
+
+private enum class ResultsSection(val label: String) {
+    ENGINES("Engines"),
+    BREAKDOWN("Breakdown"),
+    DETAILS("Details")
+}
 
 private enum class EngineFilter(val label: String) {
     ALL("All"),
@@ -86,7 +100,7 @@ private enum class EngineFilter(val label: String) {
     OTHER("Other")
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResultsScreen(
     report: FileReport,
@@ -101,8 +115,10 @@ fun ResultsScreen(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val palette = ViraThemeTokens.palette
     val semantic = ViraThemeTokens.semantic
 
+    var activeSection by remember { mutableStateOf(ResultsSection.ENGINES) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(EngineFilter.ALL) }
 
@@ -155,77 +171,107 @@ fun ResultsScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                title = {
-                    Text(
-                        text = report.fileName,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                actions = {
-                    IconButton(onClick = { shareReport() }) {
-                        Icon(Icons.Outlined.Share, contentDescription = "Share report")
-                    }
-                    IconButton(onClick = { onReanalyse(report) }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Reanalyse file")
-                    }
-                }
-            )
-        }
-    ) { padding ->
+    AnimatedSilkBackground(
+        animationsEnabled = animationsEnabled,
+        intensity = 0.72f,
+        modifier = modifier
+    ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                horizontal = ViraDimensions.ScreenHorizontalPadding,
+                vertical = 12.dp
+            )
         ) {
-            // Summary hero card with circular detection ratio indicator
-            item(key = "summary_card") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth()
+            // Minimalist top bar
+            item(key = "header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassIconButton(
+                        onClick = onBack,
+                        size = ViraDimensions.HeaderIconButtonSize
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back",
+                            tint = palette.primaryText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = middleEllipsis(report.fileName, 26),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                    )
+                    LiquidGlassIconButton(
+                        onClick = { shareReport() },
+                        size = ViraDimensions.HeaderIconButtonSize
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = "Share report",
+                            tint = palette.primaryText,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    LiquidGlassIconButton(
+                        onClick = { onReanalyse(report) },
+                        size = ViraDimensions.HeaderIconButtonSize
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "Reanalyse file",
+                            tint = palette.primaryText,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+
+            // Liquid Glass summary hero
+            item(key = "summary_glass") {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    config = LiquidGlassConfig(
+                        cornerRadius = 28.dp,
+                        refractStrength = 22f,
+                        dispersion = 3.5f,
+                        tintAlpha = 0.24f,
+                        specularStrength = 0.95f,
+                        shadowElevation = 14.dp,
+                        interactive = false
+                    ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 24.dp),
+                            .padding(horizontal = 22.dp, vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (isFromCache || report.isPartial) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(999.dp)
-                            ) {
-                                Text(
-                                    text = when {
-                                        report.isPartial -> "Partial results"
-                                        else -> "Cached · ${FormatUtils.formatRelativeAge(report.cachedAtEpochMs)}"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                )
-                            }
+                            Text(
+                                text = when {
+                                    report.isPartial -> "Partial results"
+                                    else -> "Cached  ·  ${FormatUtils.formatRelativeAge(report.cachedAtEpochMs)}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.mutedText
+                            )
                         }
 
                         DetectionRingIndicator(
@@ -236,22 +282,19 @@ fun ResultsScreen(
                         Text(
                             text = verdictHeadline(report.stats),
                             style = MaterialTheme.typography.titleLarge,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = palette.primaryText,
+                            textAlign = TextAlign.Center
                         )
 
                         report.popularThreatLabel?.let { label ->
-                            Surface(
-                                color = semantic.threatContainer,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = semantic.threat,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = semantic.threat,
+                                modifier = Modifier
+                                    .background(semantic.threatContainer, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
                         }
 
                         Text(
@@ -261,19 +304,24 @@ fun ResultsScreen(
                                 }
                                 if (report.stats.nonReportingCount > 0) {
                                     if (isNotEmpty()) append("\n")
-                                    append("${report.stats.reportingEnginesCount} reporting engines · ${report.stats.nonReportingCount} unsupported, timeout, or failed")
+                                    append("${report.stats.reportingEnginesCount} reporting  ·  ${report.stats.nonReportingCount} unsupported, timeout, or failed")
                                 }
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = palette.secondaryText,
                             textAlign = TextAlign.Center
                         )
 
                         if (pendingQueueCount > 0) {
+                            Spacer(Modifier.height(4.dp))
                             Button(
                                 onClick = onScanNextQueued,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.contrastingActionBg,
+                                    contentColor = palette.contrastingActionFg
+                                ),
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Scan next queued file ($pendingQueueCount left)")
                             }
@@ -282,394 +330,369 @@ fun ResultsScreen(
                 }
             }
 
-            // Action strip
+            // Compact wrapped action buttons
             item(key = "actions_row") {
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { onReanalyse(report) },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Reanalyse")
+                    ActionPill(Icons.Outlined.ContentCopy, "Copy SHA-256") {
+                        copyText("SHA-256", report.sha256)
                     }
-                    OutlinedButton(
-                        onClick = { copyText("SHA-256", report.sha256) },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Copy SHA-256")
+                    ActionPill(Icons.Outlined.Link, "Copy link") {
+                        copyText("Report link", report.reportUrl)
                     }
-                    OutlinedButton(
-                        onClick = { copyText("Report link", report.reportUrl) },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.Link, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Copy link")
+                    ActionPill(Icons.AutoMirrored.Outlined.OpenInNew, "Open on VT") {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(report.reportUrl)))
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(report.reportUrl)))
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.OpenInNew, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Open on VT")
+                    ActionPill(Icons.Outlined.Refresh, "Reanalyse") {
+                        onReanalyse(report)
                     }
-                    OutlinedButton(
-                        onClick = onScanAnother,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.DocumentScanner, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Scan another")
+                    ActionPill(Icons.Outlined.DocumentScanner, "Scan another") {
+                        onScanAnother()
                     }
                 }
             }
 
-            // Detection breakdown (all 8 categories)
-            item(key = "breakdown") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()
+            // Minimalist segmented control
+            item(key = "segmented_control") {
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    config = LiquidGlassConfig(
+                        cornerRadius = 23.dp,
+                        refractStrength = 14f,
+                        dispersion = 2.0f,
+                        tintAlpha = 0.28f,
+                        specularStrength = 0.7f,
+                        shadowElevation = 4.dp,
+                        interactive = false
+                    ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "Detection breakdown",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        val stats = report.stats
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StatTile("Malicious", stats.malicious, semantic.threat, Modifier.weight(1f))
-                            StatTile("Suspicious", stats.suspicious, semantic.warning, Modifier.weight(1f))
-                            StatTile("Harmless", stats.harmless, semantic.positive, Modifier.weight(1f))
-                            StatTile("Undetected", stats.undetected, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StatTile("Timeout", stats.timeout, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-                            StatTile("Confirmed t/o", stats.confirmedTimeout, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-                            StatTile("Failure", stats.failure, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-                            StatTile("Unsupported", stats.typeUnsupported, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-                        }
-                        Text(
-                            text = "Detection ratio uses only reporting engines (malicious, suspicious, harmless, undetected). Timeouts, failures, and unsupported engines are shown separately.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // File metadata & hashes
-            item(key = "file_info") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "File information",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        MetadataRow("File name", report.fileName)
-                        report.fileSizeBytes?.let { MetadataRow("Size", HashUtils.formatBytes(it)) }
-                        report.fileType?.let { MetadataRow("File type", it) }
-                        report.mimeType?.let { MetadataRow("MIME / format", it) }
-                        report.firstSubmissionEpochSec?.let { MetadataRow("First submitted", FormatUtils.formatEpochSeconds(it)) }
-                        report.lastAnalysisEpochSec?.let { MetadataRow("Last analysed", FormatUtils.formatEpochSeconds(it)) }
-                        report.lastSubmissionEpochSec?.let { MetadataRow("Last submitted", FormatUtils.formatEpochSeconds(it)) }
-                        report.timesSubmitted?.let { MetadataRow("Submissions", it.toString()) }
-                        report.reputation?.let { MetadataRow("Reputation", it.toString()) }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        HashCopyRow("SHA-256", report.sha256) { copyText("SHA-256", report.sha256) }
-                        report.sha1?.let { sha1 ->
-                            HashCopyRow("SHA-1", sha1) { copyText("SHA-1", sha1) }
-                        }
-                        report.md5?.let { md5 ->
-                            HashCopyRow("MD5", md5) { copyText("MD5", md5) }
-                        }
-                    }
-                }
-            }
-
-            // Digital signature info (hidden when unavailable)
-            report.signatureInfo?.let { sig ->
-                item(key = "signature_info") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text("Digital signature", style = MaterialTheme.typography.titleMedium)
-                            }
-                            sig.verified?.let { MetadataRow("Status", it) }
-                            sig.product?.let { MetadataRow("Product", it) }
-                            sig.description?.let { MetadataRow("Description", it) }
-                            sig.signers?.let { MetadataRow("Signers", it) }
-                            sig.copyright?.let { MetadataRow("Copyright", it) }
-                            sig.validFrom?.let { MetadataRow("Valid from", it) }
-                            sig.validTo?.let { MetadataRow("Valid to", it) }
-                        }
-                    }
-                }
-            }
-
-            // APK package info (hidden when unavailable)
-            report.apkMetadata?.let { apk ->
-                item(key = "apk_info") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Android,
-                                    contentDescription = null,
-                                    tint = semantic.positive,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text("APK details", style = MaterialTheme.typography.titleMedium)
-                            }
-                            apk.packageName?.let { MetadataRow("Package", it) }
-                            apk.versionName?.let { MetadataRow("Version", it) }
-                            apk.versionCode?.let { MetadataRow("Version code", it) }
-                            apk.minSdk?.let { MetadataRow("Min SDK", it) }
-                            apk.mainActivity?.let { MetadataRow("Main activity", it) }
-                        }
-                    }
-                }
-            }
-
-            // Engine results header, search, and filters
-            item(key = "engines_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Antivirus engines (${filteredEngines.size})",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search vendor or threat name") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp)
-                    )
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .fillMaxSize()
+                            .padding(4.dp)
                     ) {
-                        EngineFilter.entries.forEach { filter ->
-                            FilterChip(
-                                selected = selectedFilter == filter,
-                                onClick = { selectedFilter = filter },
-                                label = { Text(filter.label) }
+                        ResultsSection.entries.forEach { section ->
+                            val selected = activeSection == section
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) palette.contrastingActionBg else Color.Transparent
+                                    )
+                                    .clickable { activeSection = section },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = section.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) palette.contrastingActionFg else palette.secondaryText
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+
+            when (activeSection) {
+                ResultsSection.ENGINES -> {
+                    item(key = "engine_controls") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            LiquidGlassSearchBar(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                placeholder = "Search ${report.engineResults.size} engines or threat names"
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                EngineFilter.entries.forEach { filter ->
+                                    FilterChip(
+                                        selected = selectedFilter == filter,
+                                        onClick = { selectedFilter = filter },
+                                        label = { Text(filter.label) },
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = palette.contrastingActionBg,
+                                            selectedLabelColor = palette.contrastingActionFg,
+                                            labelColor = palette.secondaryText
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    if (filteredEngines.isEmpty()) {
+                        item(key = "no_engines") {
+                            Text(
+                                text = if (report.engineResults.isEmpty()) {
+                                    "No individual engine results are included in this report."
+                                } else {
+                                    "No engines match your current filter or search."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.mutedText,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp)
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = filteredEngines,
+                            key = { _, engine -> engine.vendor }
+                        ) { index, engine ->
+                            EngineResultRow(
+                                engine = engine,
+                                showDivider = index < filteredEngines.lastIndex
                             )
                         }
                     }
                 }
-            }
 
-            if (filteredEngines.isEmpty()) {
-                item(key = "no_matching_engines") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (report.engineResults.isEmpty()) {
-                                "No individual engine results are included in this report."
-                            } else {
-                                "No engines match your current filter or search."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(20.dp)
-                        )
+                ResultsSection.BREAKDOWN -> {
+                    item(key = "breakdown_list") {
+                        val s = report.stats
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            BreakdownRow("Malicious", s.malicious, semantic.threat)
+                            BreakdownRow("Suspicious", s.suspicious, semantic.warning)
+                            BreakdownRow("Harmless", s.harmless, semantic.positive)
+                            BreakdownRow("Undetected", s.undetected, palette.secondaryText)
+                            BreakdownRow("Timeout", s.timeout, palette.mutedText)
+                            BreakdownRow("Confirmed timeout", s.confirmedTimeout, palette.mutedText)
+                            BreakdownRow("Failure", s.failure, palette.mutedText)
+                            BreakdownRow("Unsupported file type", s.typeUnsupported, palette.mutedText, showDivider = false)
+
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "The detection ratio denominator includes only reporting engines (malicious, suspicious, harmless, and undetected). Timeouts, failures, and unsupported file types are tracked separately.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.mutedText
+                            )
+                        }
                     }
                 }
-            } else {
-                items(
-                    items = filteredEngines,
-                    key = { it.vendor }
-                ) { engine ->
-                    EngineResultRow(engine = engine)
+
+                ResultsSection.DETAILS -> {
+                    item(key = "details_list") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            DetailRow("File name", report.fileName)
+                            report.fileSizeBytes?.let { DetailRow("Size", HashUtils.formatBytes(it)) }
+                            report.fileType?.let { DetailRow("Type", it) }
+                            report.mimeType?.let { DetailRow("MIME / format", it) }
+                            report.firstSubmissionEpochSec?.let { DetailRow("First submitted", FormatUtils.formatEpochSeconds(it)) }
+                            report.lastAnalysisEpochSec?.let { DetailRow("Last analysed", FormatUtils.formatEpochSeconds(it)) }
+                            report.lastSubmissionEpochSec?.let { DetailRow("Last submitted", FormatUtils.formatEpochSeconds(it)) }
+                            report.timesSubmitted?.let { DetailRow("Submissions", it.toString()) }
+                            report.reputation?.let { DetailRow("Reputation", it.toString()) }
+
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                text = "Hashes",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.secondaryText,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                            HashDetailRow("SHA-256", report.sha256) { copyText("SHA-256", report.sha256) }
+                            report.sha1?.let { sha1 ->
+                                HashDetailRow("SHA-1", sha1) { copyText("SHA-1", sha1) }
+                            }
+                            report.md5?.let { md5 ->
+                                HashDetailRow("MD5", md5) { copyText("MD5", md5) }
+                            }
+
+                            report.signatureInfo?.let { sig ->
+                                Spacer(Modifier.height(20.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                ) {
+                                    Icon(Icons.Outlined.VerifiedUser, null, tint = palette.secondaryText, modifier = Modifier.size(16.dp))
+                                    Text("Digital signature", style = MaterialTheme.typography.labelLarge, color = palette.secondaryText)
+                                }
+                                sig.verified?.let { DetailRow("Status", it) }
+                                sig.product?.let { DetailRow("Product", it) }
+                                sig.description?.let { DetailRow("Description", it) }
+                                sig.signers?.let { DetailRow("Signers", it) }
+                                sig.copyright?.let { DetailRow("Copyright", it) }
+                                sig.validFrom?.let { DetailRow("Valid from", it) }
+                                sig.validTo?.let { DetailRow("Valid to", it) }
+                            }
+
+                            report.apkMetadata?.let { apk ->
+                                Spacer(Modifier.height(20.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Android, null, tint = semantic.positive, modifier = Modifier.size(16.dp))
+                                    Text("APK details", style = MaterialTheme.typography.labelLarge, color = palette.secondaryText)
+                                }
+                                apk.packageName?.let { DetailRow("Package", it) }
+                                apk.versionName?.let { DetailRow("Version", it) }
+                                apk.versionCode?.let { DetailRow("Version code", it) }
+                                apk.minSdk?.let { DetailRow("Min SDK", it) }
+                                apk.mainActivity?.let { DetailRow("Main activity", it) }
+                            }
+                        }
+                    }
                 }
             }
 
             item(key = "bottom_spacer") {
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(Modifier.height(28.dp))
             }
         }
     }
 }
 
 @Composable
-private fun StatTile(
-    label: String,
-    count: Int,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(12.dp)
+private fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val palette = ViraThemeTokens.palette
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.elevatedSurface.copy(alpha = if (palette.isDark) 0.72f else 0.92f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Icon(icon, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(14.dp))
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = palette.primaryText)
+    }
+}
+
+@Composable
+private fun BreakdownRow(label: String, count: Int, accent: Color, showDivider: Boolean = true) {
+    val palette = ViraThemeTokens.palette
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge, color = palette.primaryText)
             Text(
                 text = count.toString(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (count > 0) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                color = if (count > 0) accent else palette.mutedText
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        }
+        if (showDivider) {
+            HorizontalDivider(thickness = ViraDimensions.HairlineThickness, color = palette.hairline)
         }
     }
 }
 
 @Composable
-private fun MetadataRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(116.dp)
-        )
-        SelectionContainer(modifier = Modifier.weight(1f)) {
+private fun DetailRow(label: String, value: String) {
+    val palette = ViraThemeTokens.palette
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Text(
-                text = value,
+                text = label,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = palette.mutedText,
+                modifier = Modifier.width(114.dp)
             )
-        }
-    }
-}
-
-@Composable
-private fun HashCopyRow(label: String, hash: String, onCopy: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            SelectionContainer {
+            SelectionContainer(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = hash,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurface
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.primaryText
                 )
             }
         }
-        IconButton(onClick = onCopy) {
-            Icon(
-                imageVector = Icons.Outlined.ContentCopy,
-                contentDescription = "Copy $label",
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        HorizontalDivider(thickness = ViraDimensions.HairlineThickness, color = palette.hairline)
     }
 }
 
 @Composable
-private fun EngineResultRow(engine: EngineResult) {
+private fun HashDetailRow(label: String, hash: String, onCopy: () -> Unit) {
+    val palette = ViraThemeTokens.palette
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text = label, style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                SelectionContainer {
+                    Text(
+                        text = hash,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                        color = palette.primaryText
+                    )
+                }
+            }
+            IconButton(onClick = onCopy) {
+                Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = "Copy $label",
+                    tint = palette.secondaryText,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        HorizontalDivider(thickness = ViraDimensions.HairlineThickness, color = palette.hairline)
+    }
+}
+
+@Composable
+private fun EngineResultRow(engine: EngineResult, showDivider: Boolean) {
+    val palette = ViraThemeTokens.palette
     val semantic = ViraThemeTokens.semantic
     val (accent, icon, statusLabel) = when (engine.category) {
         DetectionCategory.MALICIOUS -> Triple(semantic.threat, Icons.Outlined.ErrorOutline, engine.result ?: "Malicious")
         DetectionCategory.SUSPICIOUS -> Triple(semantic.warning, Icons.Outlined.WarningAmber, engine.result ?: "Suspicious")
         DetectionCategory.HARMLESS -> Triple(semantic.positive, Icons.Outlined.CheckCircle, "Harmless")
         DetectionCategory.UNDETECTED -> Triple(semantic.positive, Icons.Outlined.CheckCircle, "Undetected")
-        DetectionCategory.TIMEOUT -> Triple(MaterialTheme.colorScheme.onSurfaceVariant, Icons.Outlined.HelpOutline, "Timeout")
-        DetectionCategory.CONFIRMED_TIMEOUT -> Triple(MaterialTheme.colorScheme.onSurfaceVariant, Icons.Outlined.HelpOutline, "Confirmed timeout")
-        DetectionCategory.FAILURE -> Triple(MaterialTheme.colorScheme.onSurfaceVariant, Icons.Outlined.HelpOutline, "Failure")
-        DetectionCategory.TYPE_UNSUPPORTED -> Triple(MaterialTheme.colorScheme.onSurfaceVariant, Icons.Outlined.HelpOutline, "Unsupported type")
-        DetectionCategory.UNKNOWN -> Triple(MaterialTheme.colorScheme.onSurfaceVariant, Icons.Outlined.HelpOutline, "Unknown")
+        DetectionCategory.TIMEOUT -> Triple(palette.mutedText, Icons.AutoMirrored.Outlined.HelpOutline, "Timeout")
+        DetectionCategory.CONFIRMED_TIMEOUT -> Triple(palette.mutedText, Icons.AutoMirrored.Outlined.HelpOutline, "Confirmed timeout")
+        DetectionCategory.FAILURE -> Triple(palette.mutedText, Icons.AutoMirrored.Outlined.HelpOutline, "Failure")
+        DetectionCategory.TYPE_UNSUPPORTED -> Triple(palette.mutedText, Icons.AutoMirrored.Outlined.HelpOutline, "Unsupported")
+        DetectionCategory.UNKNOWN -> Triple(palette.mutedText, Icons.AutoMirrored.Outlined.HelpOutline, "Unknown")
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Column {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -677,39 +700,47 @@ private fun EngineResultRow(engine: EngineResult) {
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = engine.vendor,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = palette.primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 val meta = listOfNotNull(
                     engine.engineVersion?.let { "v$it" },
                     engine.engineUpdate
-                ).joinToString(" · ")
+                ).joinToString("  ·  ")
                 if (meta.isNotEmpty()) {
                     Text(
                         text = meta,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.mutedText
                     )
                 }
             }
             Text(
                 text = statusLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (engine.category == DetectionCategory.MALICIOUS || engine.category == DetectionCategory.SUSPICIOUS) {
-                    FontWeight.SemiBold
-                } else FontWeight.Normal,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (engine.category == DetectionCategory.MALICIOUS || engine.category == DetectionCategory.SUSPICIOUS) {
+                        FontWeight.Medium
+                    } else FontWeight.Normal
+                ),
                 color = accent,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(128.dp)
+                modifier = Modifier.width(126.dp)
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                thickness = ViraDimensions.HairlineThickness,
+                color = palette.hairline,
+                modifier = Modifier.padding(start = 30.dp)
             )
         }
     }

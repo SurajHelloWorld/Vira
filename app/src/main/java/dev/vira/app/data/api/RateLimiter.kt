@@ -3,10 +3,13 @@ package dev.vira.app.data.api
 import dev.vira.app.domain.model.AppError
 import dev.vira.app.domain.model.RateLimitState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
@@ -25,6 +28,7 @@ class RateLimiter(
     private val maxPerDay: Int = 500,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val todayKey: () -> String = { LocalDate.now(ZoneOffset.UTC).toString() },
+    private val tickerScope: CoroutineScope? = null,
     private val onUsageUpdated: ((dateKey: String, dailyCount: Int) -> Unit)? = null
 ) {
     private val mutex = Mutex()
@@ -32,6 +36,7 @@ class RateLimiter(
     private var currentDayKey: String = todayKey()
     private var dailyRequestCount: Int = 0
     private var serverCooldownUntilMs: Long = 0L
+    private var countdownJob: Job? = null
 
     private val inFlightMutex = Mutex()
     private val inFlightRequests = mutableMapOf<String, CompletableDeferred<Any?>>()
@@ -162,6 +167,15 @@ class RateLimiter(
         }
     }
 
+    suspend fun refreshState() {
+        mutex.withLock {
+            val now = clockMs()
+            rollDayIfNeededLocked()
+            pruneMinuteWindowLocked(now)
+            updateStateLocked(now)
+        }
+    }
+
     suspend fun currentWaitSeconds(): Int = mutex.withLock {
         val now = clockMs()
         pruneMinuteWindowLocked(now)
@@ -193,13 +207,45 @@ class RateLimiter(
     }
 
     private fun updateStateLocked(now: Long) {
+        val waitSecs = computeWaitSecondsLocked(now)
         _state.value = RateLimitState(
             requestsInLastMinute = recentMinuteTimestamps.size,
             requestsToday = dailyRequestCount,
             maxPerMinute = maxPerMinute,
             maxPerDay = maxPerDay,
-            retryAfterSeconds = computeWaitSecondsLocked(now)
+            retryAfterSeconds = waitSecs
         )
+        if (waitSecs > 0) {
+            ensureCountdownTickerLocked()
+        }
+    }
+
+    private fun ensureCountdownTickerLocked() {
+        val scope = tickerScope ?: return
+        if (countdownJob?.isActive == true) return
+        countdownJob = scope.launch {
+            while (true) {
+                delay(1_000L)
+                val keepGoing = mutex.withLock {
+                    val now = clockMs()
+                    rollDayIfNeededLocked()
+                    pruneMinuteWindowLocked(now)
+                    val waitSecs = computeWaitSecondsLocked(now)
+                    _state.value = RateLimitState(
+                        requestsInLastMinute = recentMinuteTimestamps.size,
+                        requestsToday = dailyRequestCount,
+                        maxPerMinute = maxPerMinute,
+                        maxPerDay = maxPerDay,
+                        retryAfterSeconds = waitSecs
+                    )
+                    if (waitSecs <= 0) {
+                        countdownJob = null
+                        false
+                    } else true
+                }
+                if (!keepGoing) break
+            }
+        }
     }
 
     companion object {

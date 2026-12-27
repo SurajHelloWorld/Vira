@@ -2,6 +2,7 @@ package dev.vira.app.ui.onboarding
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,28 +10,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +48,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.vira.app.ui.components.ViraLogoMark
+import dev.vira.app.ui.glass.AnimatedSilkBackground
+import dev.vira.app.ui.glass.LiquidGlassButton
+import dev.vira.app.ui.glass.LiquidGlassConfig
+import dev.vira.app.ui.glass.LiquidGlassSurface
+import dev.vira.app.ui.theme.ViraDimensions
+import dev.vira.app.ui.theme.ViraThemeTokens
 import kotlinx.coroutines.launch
 
 private const val VIRUSTOTAL_API_KEY_URL = "https://www.virustotal.com/gui/my-apikey"
@@ -59,6 +67,7 @@ fun OnboardingScreen(
     onSkipForNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = ViraThemeTokens.palette
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -68,64 +77,62 @@ fun OnboardingScreen(
     var isValidating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background
-    ) { padding ->
+    AnimatedSilkBackground(
+        animationsEnabled = true,
+        intensity = 0.95f,
+        modifier = modifier
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = ViraDimensions.ScreenHorizontalPadding, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.size(56.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Shield,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier
-                        .padding(14.dp)
-                        .size(28.dp)
-                )
-            }
+            Spacer(modifier = Modifier.height(12.dp))
+            ViraLogoMark(size = 44.dp)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Welcome to Vira",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    style = MaterialTheme.typography.displaySmall,
+                    color = palette.primaryText
                 )
                 Text(
-                    text = "Vira is an independent, privacy-first VirusTotal client. Files are hashed locally first and never uploaded without your explicit confirmation.",
+                    text = "Independent, privacy-first VirusTotal client. Files are hashed locally and never uploaded without your confirmation.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.secondaryText
                 )
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                config = LiquidGlassConfig(
+                    cornerRadius = 22.dp,
+                    refractStrength = 18f,
+                    dispersion = 3.0f,
+                    tintAlpha = 0.25f,
+                    specularStrength = 0.85f,
+                    shadowElevation = 8.dp,
+                    interactive = false
+                ),
+                contentAlignment = Alignment.CenterStart
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "How to get a free API key",
+                        text = "Get a free API key",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.primaryText
                     )
                     Text(
                         text = "1. Sign in to a free VirusTotal account.\n2. Open your profile → API key.\n3. Copy your 64-character key and paste it below.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.secondaryText
                     )
                     OutlinedButton(
                         onClick = {
@@ -133,15 +140,16 @@ fun OnboardingScreen(
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(VIRUSTOTAL_API_KEY_URL)))
                             }
                         },
-                        shape = RoundedCornerShape(12.dp)
+                        shape = CircleShape
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.OpenInNew,
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            tint = palette.primaryText,
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Open VirusTotal API key page")
+                        Text("Open VirusTotal API key page", color = palette.primaryText)
                     }
                 }
             }
@@ -155,7 +163,9 @@ fun OnboardingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("VirusTotal API key") },
                 placeholder = { Text("64-character hexadecimal key") },
-                leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null) },
+                leadingIcon = {
+                    Icon(Icons.Outlined.Key, contentDescription = null, tint = palette.secondaryText)
+                },
                 trailingIcon = {
                     Row {
                         IconButton(onClick = {
@@ -165,39 +175,47 @@ fun OnboardingScreen(
                                 errorMessage = null
                             }
                         }) {
-                            Icon(Icons.Outlined.ContentPaste, contentDescription = "Paste API key")
+                            Icon(Icons.Outlined.ContentPaste, contentDescription = "Paste API key", tint = palette.secondaryText)
                         }
                         IconButton(onClick = { showKey = !showKey }) {
                             Icon(
                                 imageVector = if (showKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                contentDescription = if (showKey) "Hide API key" else "Show API key"
+                                contentDescription = if (showKey) "Hide API key" else "Show API key",
+                                tint = palette.secondaryText
                             )
                         }
                     }
                 },
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = FontFamily.Monospace,
+                    color = palette.primaryText
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = palette.primaryText.copy(alpha = 0.55f),
+                    unfocusedBorderColor = palette.divider,
+                    focusedLabelColor = palette.primaryText,
+                    unfocusedLabelColor = palette.mutedText,
+                    cursorColor = palette.primaryText
+                ),
                 singleLine = true,
                 isError = errorMessage != null,
                 supportingText = {
-                    val err = errorMessage
-                    if (err != null) {
-                        Text(err)
-                    } else {
-                        Text("Encrypted on-device with Android Keystore. Never backed up or logged.")
-                    }
+                    Text(
+                        text = errorMessage ?: "Encrypted on-device with Android Keystore. Never backed up or logged.",
+                        color = if (errorMessage != null) ViraThemeTokens.semantic.threat else palette.mutedText
+                    )
                 },
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(16.dp)
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Button(
+            LiquidGlassButton(
                 onClick = {
+                    if (apiKeyInput.isBlank() || isValidating) return@LiquidGlassButton
                     val candidate = apiKeyInput.trim()
                     if (!API_KEY_FORMAT_REGEX.matches(candidate)) {
                         errorMessage = "Please enter a valid 64-character hexadecimal VirusTotal API key."
-                        return@Button
+                        return@LiquidGlassButton
                     }
                     isValidating = true
                     errorMessage = null
@@ -211,22 +229,33 @@ fun OnboardingScreen(
                         }
                     }
                 },
-                enabled = apiKeyInput.isNotBlank() && !isValidating,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp)
+                    .height(56.dp),
+                contentAlignment = Alignment.Center
             ) {
                 if (isValidating) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("Validating…")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = palette.primaryText
+                        )
+                        Text(
+                            "Validating…",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.primaryText
+                        )
+                    }
                 } else {
-                    Text("Validate and save")
+                    Text(
+                        "Validate and save",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (apiKeyInput.isNotBlank()) palette.primaryText else palette.mutedText
+                    )
                 }
             }
 
@@ -234,7 +263,7 @@ fun OnboardingScreen(
                 onClick = onSkipForNow,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
-                Text("Set up later")
+                Text("Set up later", color = palette.secondaryText)
             }
         }
     }

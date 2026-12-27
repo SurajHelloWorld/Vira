@@ -1,6 +1,12 @@
 package dev.vira.app.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
+import android.provider.Settings
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -12,13 +18,18 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import dev.vira.app.domain.model.ThemeMode
 
 @Immutable
@@ -29,130 +40,259 @@ data class SemanticColors(
     val warningContainer: Color,
     val threat: Color,
     val threatContainer: Color,
+    val unknown: Color,
+    val processing: Color,
     val neutralContainer: Color
 )
 
+@Immutable
+data class ViraPalette(
+    val isDark: Boolean,
+    val isOled: Boolean,
+    val background: Color,
+    val secondaryBackground: Color,
+    val elevatedSurface: Color,
+    val primaryText: Color,
+    val secondaryText: Color,
+    val mutedText: Color,
+    val divider: Color,
+    val hairline: Color,
+    val brandMint: Color,
+    val brandIndigo: Color,
+    val glassTint: Color,
+    val glassEdgeHighlight: Color,
+    val glassShadow: Color,
+    val contrastingActionBg: Color,
+    val contrastingActionFg: Color
+)
+
+object ViraDimensions {
+    val ScreenHorizontalPadding = 22.dp
+    val SectionSpacing = 28.dp
+    val ComponentSpacing = 14.dp
+    val InternalPadding = 18.dp
+    val MinTouchTarget = 48.dp
+    val FileRowHeight = 68.dp
+    val PrimaryControlHeight = 80.dp
+    val HeaderIconButtonSize = 44.dp
+    val HairlineThickness = 0.75.dp
+}
+
+object ViraMotion {
+    const val PressScalePrimary = 0.968f
+    const val PressScaleIcon = 0.93f
+    const val PressDurationMs = 110
+    const val SmallStateDurationMs = 180
+    const val ScreenTransitionDurationMs = 280
+    const val SheetTransitionDurationMs = 340
+    const val BackgroundCycleSeconds = 38f
+    const val ListStaggerDelayMs = 38
+
+    val GlassPressSpring = spring<Float>(
+        dampingRatio = 0.62f,
+        stiffness = 520f
+    )
+
+    val GlassSettleSpring = spring<Float>(
+        dampingRatio = 0.72f,
+        stiffness = 380f
+    )
+
+    val ContentRevealSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 360f
+    )
+}
+
 private val DarkSemanticColors = SemanticColors(
-    positive = Color(0xFF62D995),
-    positiveContainer = Color(0xFF143324),
-    warning = Color(0xFFF5BD5B),
-    warningContainer = Color(0xFF3A2D12),
-    threat = Color(0xFFFF7070),
-    threatContainer = Color(0xFF3D1A1C),
-    neutralContainer = Color(0xFF22252B)
+    positive = Color(0xFFA8D5B5),
+    positiveContainer = Color(0x1FA8D5B5),
+    warning = Color(0xFFE8BE79),
+    warningContainer = Color(0x1FE8BE79),
+    threat = Color(0xFFF28B82),
+    threatContainer = Color(0x1FF28B82),
+    unknown = Color(0xFFA2A4AC),
+    processing = Color(0xFF9DB9E8),
+    neutralContainer = Color(0x14FFFFFF)
 )
 
 private val LightSemanticColors = SemanticColors(
-    positive = Color(0xFF0E7A45),
-    positiveContainer = Color(0xFFDDF5E7),
-    warning = Color(0xFF9C6500),
-    warningContainer = Color(0xFFFFF0CE),
-    threat = Color(0xFFC5221F),
-    threatContainer = Color(0xFFFCE8E6),
-    neutralContainer = Color(0xFFEEF1F6)
+    positive = Color(0xFF2B7A4B),
+    positiveContainer = Color(0x1A2B7A4B),
+    warning = Color(0xFF9A6612),
+    warningContainer = Color(0x1A9A6612),
+    threat = Color(0xFFB83227),
+    threatContainer = Color(0x1AB83227),
+    unknown = Color(0xFF626770),
+    processing = Color(0xFF2F5DA8),
+    neutralContainer = Color(0x0D000000)
+)
+
+private val DarkViraPalette = ViraPalette(
+    isDark = true,
+    isOled = false,
+    background = Color(0xFF0C0D10),
+    secondaryBackground = Color(0xFF111216),
+    elevatedSurface = Color(0xFF1A1C21),
+    primaryText = Color(0xFFF5F5F7),
+    secondaryText = Color(0xFFA2A4AC),
+    mutedText = Color(0xFF898D96),
+    divider = Color(0x1CFFFFFF),
+    hairline = Color(0x14FFFFFF),
+    brandMint = Color(0xFF39E3AE),
+    brandIndigo = Color(0xFF607DFF),
+    glassTint = Color(0x14FFFFFF),
+    glassEdgeHighlight = Color(0x4DFFFFFF),
+    glassShadow = Color(0x66000000),
+    contrastingActionBg = Color(0xFFF5F5F7),
+    contrastingActionFg = Color(0xFF0C0D10)
+)
+
+private val OledViraPalette = DarkViraPalette.copy(
+    isOled = true,
+    background = Color(0xFF000000),
+    secondaryBackground = Color(0xFF060709),
+    elevatedSurface = Color(0xFF111317),
+    divider = Color(0x1AFFFFFF),
+    hairline = Color(0x12FFFFFF),
+    glassTint = Color(0x10FFFFFF),
+    glassEdgeHighlight = Color(0x3DFFFFFF)
+)
+
+private val LightViraPalette = ViraPalette(
+    isDark = false,
+    isOled = false,
+    background = Color(0xFFF4F5F7),
+    secondaryBackground = Color(0xFFECEEF2),
+    elevatedSurface = Color(0xFFFFFFFF),
+    primaryText = Color(0xFF121418),
+    secondaryText = Color(0xFF565B64),
+    mutedText = Color(0xFF707682),
+    divider = Color(0x14000000),
+    hairline = Color(0x10000000),
+    brandMint = Color(0xFF12B986),
+    brandIndigo = Color(0xFF4262EA),
+    glassTint = Color(0x52FFFFFF),
+    glassEdgeHighlight = Color(0x99FFFFFF),
+    glassShadow = Color(0x20000000),
+    contrastingActionBg = Color(0xFF121418),
+    contrastingActionFg = Color(0xFFF5F5F7)
 )
 
 val LocalSemanticColors = staticCompositionLocalOf { DarkSemanticColors }
+val LocalViraPalette = staticCompositionLocalOf { DarkViraPalette }
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
 private val ViraDarkColorScheme: ColorScheme = darkColorScheme(
-    primary = Color(0xFFA8C7FA),
-    onPrimary = Color(0xFF062E6F),
-    primaryContainer = Color(0xFF1F365C),
-    onPrimaryContainer = Color(0xFFD2E3FC),
-    secondary = Color(0xFFA8ADB7),
-    onSecondary = Color(0xFF191B20),
-    secondaryContainer = Color(0xFF22252B),
-    onSecondaryContainer = Color(0xFFF1F3F4),
-    background = Color(0xFF101114),
-    onBackground = Color(0xFFF1F3F4),
-    surface = Color(0xFF191B20),
-    onSurface = Color(0xFFF1F3F4),
-    surfaceVariant = Color(0xFF22252B),
-    onSurfaceVariant = Color(0xFFA8ADB7),
-    surfaceContainerLowest = Color(0xFF0B0C0E),
-    surfaceContainerLow = Color(0xFF14161A),
-    surfaceContainer = Color(0xFF191B20),
-    surfaceContainerHigh = Color(0xFF22252B),
-    surfaceContainerHighest = Color(0xFF2C3038),
-    outline = Color(0xFF3B4049),
-    outlineVariant = Color(0xFF282C34),
-    error = Color(0xFFFF7070),
-    onError = Color(0xFF3B0909),
-    errorContainer = Color(0xFF3D1A1C),
-    onErrorContainer = Color(0xFFFFB4AB)
+    primary = Color(0xFFF5F5F7),
+    onPrimary = Color(0xFF0C0D10),
+    primaryContainer = Color(0xFF1A1C21),
+    onPrimaryContainer = Color(0xFFF5F5F7),
+    secondary = Color(0xFFA2A4AC),
+    onSecondary = Color(0xFF0C0D10),
+    secondaryContainer = Color(0xFF1A1C21),
+    onSecondaryContainer = Color(0xFFF5F5F7),
+    background = Color(0xFF0C0D10),
+    onBackground = Color(0xFFF5F5F7),
+    surface = Color(0xFF111216),
+    onSurface = Color(0xFFF5F5F7),
+    surfaceVariant = Color(0xFF1A1C21),
+    onSurfaceVariant = Color(0xFFA2A4AC),
+    surfaceContainerLowest = Color(0xFF08090B),
+    surfaceContainerLow = Color(0xFF111216),
+    surfaceContainer = Color(0xFF15171C),
+    surfaceContainerHigh = Color(0xFF1A1C21),
+    surfaceContainerHighest = Color(0xFF23262D),
+    outline = Color(0x2EFFFFFF),
+    outlineVariant = Color(0x1CFFFFFF),
+    error = Color(0xFFF28B82),
+    onError = Color(0xFF2B0B09),
+    errorContainer = Color(0x1FF28B82),
+    onErrorContainer = Color(0xFFF28B82)
 )
 
 private val ViraOledColorScheme: ColorScheme = ViraDarkColorScheme.copy(
     background = Color(0xFF000000),
-    surface = Color(0xFF0A0B0E),
+    surface = Color(0xFF060709),
     surfaceContainerLowest = Color(0xFF000000),
-    surfaceContainerLow = Color(0xFF08090B),
-    surfaceContainer = Color(0xFF0F1115),
-    surfaceContainerHigh = Color(0xFF16181D),
-    surfaceContainerHighest = Color(0xFF1E2128),
-    outlineVariant = Color(0xFF1D2026)
+    surfaceContainerLow = Color(0xFF07080B),
+    surfaceContainer = Color(0xFF0C0E12),
+    surfaceContainerHigh = Color(0xFF111317),
+    surfaceContainerHighest = Color(0xFF181B21),
+    outlineVariant = Color(0x1AFFFFFF)
 )
 
 private val ViraLightColorScheme: ColorScheme = lightColorScheme(
-    primary = Color(0xFF1B6EF3),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDCE8FF),
-    onPrimaryContainer = Color(0xFF062E6F),
-    secondary = Color(0xFF5F6368),
+    primary = Color(0xFF121418),
+    onPrimary = Color(0xFFF5F5F7),
+    primaryContainer = Color(0xFFE5E8EE),
+    onPrimaryContainer = Color(0xFF121418),
+    secondary = Color(0xFF565B64),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEEF1F6),
-    onSecondaryContainer = Color(0xFF1B1E24),
-    background = Color(0xFFF7F9FC),
-    onBackground = Color(0xFF14171D),
+    secondaryContainer = Color(0xFFECEEF2),
+    onSecondaryContainer = Color(0xFF121418),
+    background = Color(0xFFF4F5F7),
+    onBackground = Color(0xFF121418),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF14171D),
-    surfaceVariant = Color(0xFFEEF1F6),
-    onSurfaceVariant = Color(0xFF5A616E),
+    onSurface = Color(0xFF121418),
+    surfaceVariant = Color(0xFFECEEF2),
+    onSurfaceVariant = Color(0xFF565B64),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF4F6FA),
-    surfaceContainer = Color(0xFFEEF1F6),
-    surfaceContainerHigh = Color(0xFFE7EBF2),
-    surfaceContainerHighest = Color(0xFFDFE4EC),
-    outline = Color(0xFFC5CCD8),
-    outlineVariant = Color(0xFFE0E5EE),
-    error = Color(0xFFC5221F),
+    surfaceContainerLow = Color(0xFFF7F8FA),
+    surfaceContainer = Color(0xFFECEEF2),
+    surfaceContainerHigh = Color(0xFFE5E8EE),
+    surfaceContainerHighest = Color(0xFFDCE0E8),
+    outline = Color(0x28000000),
+    outlineVariant = Color(0x14000000),
+    error = Color(0xFFB83227),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFCE8E6),
-    onErrorContainer = Color(0xFF410E0B)
+    errorContainer = Color(0x1AB83227),
+    onErrorContainer = Color(0xFFB83227)
 )
 
 private val ViraTypography = Typography(
+    displayMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 44.sp,
+        lineHeight = 48.sp,
+        letterSpacing = (-1.2).sp,
+        fontFeatureSettings = "tnum"
+    ),
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        letterSpacing = (-0.8).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 26.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.25).sp
+        letterSpacing = (-0.4).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.25).sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
-        lineHeight = 22.sp
+        lineHeight = 22.sp,
+        letterSpacing = (-0.1).sp
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -170,19 +310,23 @@ private val ViraTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
-        lineHeight = 20.sp
+        lineHeight = 18.sp,
+        letterSpacing = 0.05.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.5.sp,
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum"
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.1.sp,
+        fontFeatureSettings = "tnum"
     )
 )
 
@@ -201,13 +345,29 @@ fun ViraTheme(
     }
 
     val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+
+    val palette = when {
+        useDark && oledMode -> OledViraPalette
+        useDark -> DarkViraPalette
+        else -> LightViraPalette
+    }
+
     val colorScheme = when {
         dynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val dynamic = if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             if (useDark && oledMode) {
                 dynamic.copy(
                     background = Color.Black,
-                    surface = Color(0xFF0A0B0E),
+                    surface = Color(0xFF060709),
                     surfaceContainerLowest = Color.Black
                 )
             } else dynamic
@@ -217,9 +377,23 @@ fun ViraTheme(
         else -> ViraLightColorScheme
     }
 
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = context.findActivity()?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !useDark
+            controller.isAppearanceLightNavigationBars = !useDark
+        }
+    }
+
     val semanticColors = if (useDark) DarkSemanticColors else LightSemanticColors
 
-    CompositionLocalProvider(LocalSemanticColors provides semanticColors) {
+    CompositionLocalProvider(
+        LocalSemanticColors provides semanticColors,
+        LocalViraPalette provides palette,
+        LocalReducedMotion provides reducedMotion
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = ViraTypography,
@@ -228,8 +402,22 @@ fun ViraTheme(
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 object ViraThemeTokens {
     val semantic: SemanticColors
         @Composable
         get() = LocalSemanticColors.current
+
+    val palette: ViraPalette
+        @Composable
+        get() = LocalViraPalette.current
+
+    val reducedMotion: Boolean
+        @Composable
+        get() = LocalReducedMotion.current
 }
