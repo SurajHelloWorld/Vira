@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -379,6 +380,16 @@ class ScanManager(private val app: ViraApp) {
         }
     }
 
+    fun resumeIfPausedByNetwork() {
+        val current = _state.value
+        val isPausedAnalysis = current.stage == ScanStage.ERROR &&
+            current.activeAnalysisId != null &&
+            (current.error is AppError.NoInternet || current.error is AppError.Timeout)
+        if (isPausedAnalysis) {
+            retry()
+        }
+    }
+
     fun advanceQueueIfAny(): Boolean {
         val nextList = _state.value.queuedUris
         if (nextList.isEmpty()) return false
@@ -558,14 +569,25 @@ class ScanManager(private val app: ViraApp) {
             )
         }
 
-        // Respect free API limit (4 req/min): poll every ~18s up to 12 attempts (~3.5 minutes)
+        // Respect free API limit (4 req/min): poll every ~16-24s up to 12 successful/server attempts
         val maxAttempts = 12
         var delayMs = 16_000L
+        var attemptsDone = 0
+        var consecutiveNetworkErrors = 0
 
-        for (attempt in 1..maxAttempts) {
+        while (attemptsDone < maxAttempts) {
             delay(delayMs)
+            // If Android/OxygenOS restricted network while backgrounded, wait until foreground
+            // before making the next poll instead of burning attempts into App Freezer.
+            if (!app.isAppInForeground && consecutiveNetworkErrors > 0) {
+                app.isForeground.first { it }
+                consecutiveNetworkErrors = 0
+            }
+
             when (val analysisRes = apiClient.getAnalysis(analysisId)) {
                 is ApiResult.Success -> {
+                    consecutiveNetworkErrors = 0
+                    attemptsDone++
                     val analysis = analysisRes.data
                     when (analysis.status) {
                         AnalysisStatus.QUEUED -> {
@@ -646,16 +668,44 @@ class ScanManager(private val app: ViraApp) {
 
                 is ApiResult.Failure -> {
                     val err = analysisRes.error
-                    if (err is AppError.RateLimited || err is AppError.Timeout || err is AppError.ServerError) {
-                        delayMs = minOf(delayMs + 6_000L, 30_000L)
-                        _state.update { it.copy(statusDetail = err.message) }
-                    } else {
-                        _state.update { it.copy(stage = ScanStage.ERROR, error = err) }
-                        return
+                    when {
+                        err is AppError.NoInternet -> {
+                            if (!app.isAppInForeground) {
+                                _state.update {
+                                    it.copy(statusDetail = "Waiting to resume when app is active…")
+                                }
+                                app.isForeground.first { it }
+                                consecutiveNetworkErrors = 0
+                                delayMs = 1_000L
+                                continue
+                            }
+                            consecutiveNetworkErrors++
+                            if (consecutiveNetworkErrors <= 4) {
+                                _state.update {
+                                    it.copy(statusDetail = "Reconnecting to VirusTotal…")
+                                }
+                                delayMs = 4_000L
+                                continue
+                            }
+                            _state.update { it.copy(stage = ScanStage.ERROR, error = err) }
+                            return
+                        }
+
+                        err is AppError.RateLimited || err is AppError.Timeout || err is AppError.ServerError -> {
+                            attemptsDone++
+                            delayMs = minOf(delayMs + 6_000L, 30_000L)
+                            _state.update { it.copy(statusDetail = err.message) }
+                        }
+
+                        else -> {
+                            _state.update { it.copy(stage = ScanStage.ERROR, error = err) }
+                            return
+                        }
                     }
                 }
 
                 ApiResult.NotFound -> {
+                    attemptsDone++
                     delayMs = minOf(delayMs + 4_000L, 25_000L)
                 }
             }

@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to **Vira** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
+
+## [1.1.0-beta.4] — 2026-12-27
+
+### Fixed
+- **Background network loss during analysis polling:** Android/OxygenOS background network throttling (App Freezer / Doze) could cause a single `GET /analyses/{id}` poll to fail with `NoInternet` after switching away for ~15 seconds and abort the scan.
+  - `ScanManager` now pauses polling cleanly while backgrounded upon a `NoInternet` error and automatically resumes as soon as Vira returns to the foreground (`ViraApp.isForeground`).
+  - Allows up to 4 consecutive transient reconnect attempts while in the foreground before showing an offline error.
+  - Added `resumeIfPausedByNetwork()` called on `MainActivity.onStart()` so paused analyses recover automatically on app switch. (File uploads are never auto-retried.)
+- **Stale pooled sockets:** Explicitly enabled `retryOnConnectionFailure(true)` on OkHttp and added one silent retry for safe idempotent `GET` requests that fail with `IOException`.
+- **Transient unvalidated network checks:** Relaxed `NetworkMonitor.isConnected()` so momentary drops of `NET_CAPABILITY_VALIDATED` during app/network handoffs or VPNs do not falsely report offline.
+
+### Added
+- Added this `CHANGELOG.md` and linked it from `README.md`.
+
+## [1.1.0-beta.3] — 2026-12-27
+
+### Fixed
+- **Android share-sheet ("Scan with Vira") handling:**
+  - `ShareIntentParser` now extracts `content://` and `file://` URIs from `EXTRA_STREAM` (`Uri`, `ArrayList<Uri>`, or `String`), `ClipData`, and `intent.data`, even when senders mismatch `ACTION_SEND` vs `ACTION_SEND_MULTIPLE`.
+  - `FileMetadataReader` makes `OpenableColumns` queries best-effort and falls back directly to `openInputStream()` if `openAssetFileDescriptor()` returns `null` or throws (common with OxygenOS / third-party FileProviders, Telegram, and Chrome).
+  - Switched `MainActivity` `launchMode` from `singleTop` to `singleTask` to avoid duplicate instances stacked inside sender apps.
+  - Replaced `intent.action = Intent.ACTION_MAIN` mutation with an explicit `EXTRA_SHARE_INTENT_HANDLED` deduplication flag.
+  - Replaced pending route string with monotonic `RouteRequest(route, id)`, guarded `LaunchedEffect` until `currentRoute != null`, and included `currentRoute` in the `COMPLETED → RESULTS` transition effect so fast cached hits never stall on `ScanScreen`.
+
+## [1.1.0-beta.2] — 2026-12-27
+
+### Changed
+- **Results screen action buttons:** Replaced the jagged 3-row `FlowRow` with a balanced full-width 2-row grid (`Copy hash` · `Copy link` · `Open VT` / `Reanalyse` · `Scan another`), eliminating wasted space.
+- **Dark & OLED button contrast:** Added a lifted translucent fill (`8.5%` dark / `9.5%` OLED white, `88%` light) and a crisp `0.75dp` hairline border on action buttons.
+- Removed unused `FlowRow` imports in `ResultsScreen.kt`.
+
+## [1.1.0-beta.1] — 2026-12-27
+
+### Added
+- **Liquid Glass UI (AGSL RuntimeShader, API 33+) with API 29–32 fallback:** Analytical rounded-box SDF normals, curved rim refraction, subtle convex magnification, neutral silver Fresnel specular highlights, localized touch distortion, elastic ripple, and spring press physics (`ui/glass/`).
+- **Seamless metallic silk background:** Exact integer time harmonics over a 38-second cycle (zero loop seam or jitter) in an understated dark graphite, brushed titanium, and smoked silver palette (plus porcelain Light and pure-black OLED themes).
+- **Original Vira branding:** Integrated transparent `vira_logo.png` across Home, Scanning (orbital monochrome progress ring), Onboarding, and Settings → About.
+- **Live-polled partial engine results:** During uploads and rescans, `ScanScreen` displays actual engines returned in each ~16s VirusTotal poll snapshot (newly arrived engines marked with a dot and `+X new`, flagged first, expandable list).
+- **Segmented Results view:** `Engines / Breakdown / Details` switcher, `LiquidGlassSearchBar`, flat hairline history rows with middle-ellipsis filenames, and smooth navigation transitions respecting reduced motion.
+
+### Fixed
+- **Rate-limit banner countdown & auto-hide:** Added a lightweight 1-second ticker inside `RateLimiter` (stops automatically at `0`), foreground refresh on `MainActivity.onStart()`, and a unit test for `refreshState()`.
+- **Light theme status bar icons:** `ViraTheme` now dynamically toggles `isAppearanceLightStatusBars` and `isAppearanceLightNavigationBars` to match Light vs Dark/OLED theme.
+
+## [1.0.0] — 2026-12-26
+
+### Added
+- Initial native Android VirusTotal API v3 client using Kotlin, Jetpack Compose, Material 3, OkHttp, Kotlinx Serialization, Room, DataStore, and Android Keystore (AES-256-GCM) credential encryption.
+- Android share-sheet integration (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`), SAF multi-file picker, and MD5/SHA-1/SHA-256 hash lookup.
+- Intelligent hash-first scanning via 64 KB buffered streaming SHA-256 off the main thread, explicit upload confirmation on HTTP 404, standard (`POST /files`) and large-file (`GET /files/upload_url`, up to 650 MB) uploads, and analysis polling.
+- Centralized rate limiter (4 requests/min, 500 requests/day) with `Retry-After` handling and request deduplication.
+- Local Room scan history with offline cached reports, search, flagged filter, sorting, auto-delete policy, and privacy settings.
+- Unit tests (`HashUtilsTest`, `VirusTotalMapperTest`, `RateLimiterTest`, `VirusTotalApiClientTest`), `README.md`, `PRIVACY.md`, `TERMS.md`, MIT `LICENSE`, and GitHub Actions CI workflow.
+- Custom adaptive & monochrome launcher icon and signed R8-minified release APK.

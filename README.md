@@ -89,4 +89,4 @@ Never commit keystores or API credentials to Git.
 
 ## License & Legal
 
-Licensed under the [MIT License](LICENSE). See [Terms and Conditions](TERMS.md) and [Privacy Policy](PRIVACY.md).
+Licensed under the [MIT License](LICENSE). See [Changelog](CHANGELOG.md), [Terms and Conditions](TERMS.md), and [Privacy Policy](PRIVACY.md).

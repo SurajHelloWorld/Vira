@@ -46,8 +46,13 @@ class ViraApp : Application() {
     lateinit var networkMonitor: NetworkMonitor
         private set
 
-    @Volatile
-    var isAppInForeground: Boolean = false
+    val isForeground = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    var isAppInForeground: Boolean
+        get() = isForeground.value
+        set(value) {
+            isForeground.value = value
+        }
 
     override fun onCreate() {
         super.onCreate()

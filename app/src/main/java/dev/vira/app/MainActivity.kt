@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.isAppInForeground = true
+        app.scanManager.resumeIfPausedByNetwork()
         lifecycleScope.launch {
             app.rateLimiter.refreshState()
         }

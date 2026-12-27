@@ -56,6 +56,7 @@ class VirusTotalApiClient(
         .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)
         .callTimeout(180, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .followRedirects(true)
         .build()
 
@@ -237,16 +238,32 @@ class VirusTotalApiClient(
             return ApiResult.Failure(e.error)
         }
 
-        val response = try {
-            client.newCall(request).awaitCancellable()
-        } catch (_: UnknownHostException) {
-            return ApiResult.Failure(AppError.NoInternet)
-        } catch (_: SocketTimeoutException) {
-            return ApiResult.Failure(if (isUpload) AppError.UploadInterrupted else AppError.Timeout)
-        } catch (_: InterruptedIOException) {
-            return ApiResult.Failure(if (isUpload) AppError.UploadInterrupted else AppError.Timeout)
-        } catch (_: IOException) {
-            return ApiResult.Failure(if (isUpload) AppError.UploadInterrupted else AppError.NoInternet)
+        val isIdempotentGet = request.method.equals("GET", ignoreCase = true)
+        var attempt = 0
+        val maxAttempts = if (isIdempotentGet) 2 else 1
+
+        val response = run {
+            var lastError: ApiResult.Failure? = null
+            var result: Response? = null
+            while (attempt < maxAttempts) {
+                attempt++
+                try {
+                    result = client.newCall(request).awaitCancellable()
+                    break
+                } catch (_: UnknownHostException) {
+                    lastError = ApiResult.Failure(AppError.NoInternet)
+                } catch (_: SocketTimeoutException) {
+                    lastError = ApiResult.Failure(if (isUpload) AppError.UploadInterrupted else AppError.Timeout)
+                } catch (_: InterruptedIOException) {
+                    lastError = ApiResult.Failure(if (isUpload) AppError.UploadInterrupted else AppError.Timeout)
+                } catch (_: IOException) {
+                    lastError = ApiResult.Failure(if (isUpload) AppError.UploadInterrupted else AppError.NoInternet)
+                }
+                if (attempt < maxAttempts) {
+                    kotlinx.coroutines.delay(900L)
+                }
+            }
+            result ?: return lastError ?: ApiResult.Failure(AppError.NoInternet)
         }
 
         return response.use { res ->
