@@ -4,4 +4,6 @@
     <string name="share_action_label">Scan with Vira</string>
     <string name="notification_channel_scan_name">Scan completion</string>
     <string name="notification_channel_scan_description">Alerts when a background VirusTotal file analysis completes.</string>
+    <string name="notification_channel_scan_progress_name">Active scans</string>
+    <string name="notification_channel_scan_progress_description">Shows ongoing progress so scans continue uninterrupted in the background.</string>
 </resources>

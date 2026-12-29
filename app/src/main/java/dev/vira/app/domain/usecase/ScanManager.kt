@@ -10,6 +10,7 @@ import dev.vira.app.domain.model.AppError
 import dev.vira.app.domain.model.DetectionStats
 import dev.vira.app.domain.model.FileReport
 import dev.vira.app.domain.model.ScanStage
+import dev.vira.app.service.ScanForegroundService
 import dev.vira.app.utils.FileMetadataReader
 import dev.vira.app.utils.HashUtils
 import dev.vira.app.utils.ScanNotificationHelper
@@ -104,6 +105,7 @@ class ScanManager(private val app: ViraApp) {
             queuedUris = queuedAfter,
             pendingQueueCount = queuedAfter.size
         )
+        ScanForegroundService.start(app)
 
         activeJob = scope.launch {
             runHashFirstPipeline(uri)
@@ -132,6 +134,7 @@ class ScanManager(private val app: ViraApp) {
             isIndeterminate = true,
             statusDetail = "Looking up ${hashType.displayName} report on VirusTotal"
         )
+        ScanForegroundService.start(app)
 
         activeJob = scope.launch {
             val result = repository.lookupHash(
@@ -204,6 +207,17 @@ class ScanManager(private val app: ViraApp) {
         if (current.stage != ScanStage.AWAITING_UPLOAD_CONFIRMATION) return
 
         cancelActiveWork()
+        _state.update {
+            it.copy(
+                stage = ScanStage.UPLOADING,
+                isIndeterminate = true,
+                progressBytes = 0L,
+                progressTotalBytes = current.fileSizeBytes,
+                statusDetail = "Preparing upload to VirusTotal"
+            )
+        }
+        ScanForegroundService.start(app)
+
         activeJob = scope.launch {
             val settings = preferences.current()
             if (settings.hashLookupOnly) {
@@ -330,6 +344,7 @@ class ScanManager(private val app: ViraApp) {
             isIndeterminate = true,
             statusDetail = "Requesting fresh analysis on VirusTotal"
         )
+        ScanForegroundService.start(app)
 
         activeJob = scope.launch {
             when (val res = apiClient.reanalyseFile(report.sha256)) {
@@ -366,6 +381,15 @@ class ScanManager(private val app: ViraApp) {
             current.activeAnalysisId != null -> {
                 val id = current.activeAnalysisId
                 cancelActiveWork()
+                _state.update {
+                    it.copy(
+                        stage = ScanStage.QUEUED,
+                        error = null,
+                        isIndeterminate = true,
+                        statusDetail = "Resuming VirusTotal analysis check"
+                    )
+                }
+                ScanForegroundService.start(app)
                 activeJob = scope.launch {
                     pollAnalysisAndFetchReport(
                         analysisId = id,
@@ -548,6 +572,7 @@ class ScanManager(private val app: ViraApp) {
                                 statusDetail = "No existing report found"
                             )
                         }
+                        notifyUploadConfirmationIfBackgrounded(metadata.displayName)
                     }
                 }
             }
@@ -586,12 +611,6 @@ class ScanManager(private val app: ViraApp) {
 
         while (attemptsDone < maxAttempts) {
             delay(delayMs)
-            // If Android/OxygenOS restricted network while backgrounded, wait until foreground
-            // before making the next poll instead of burning attempts into App Freezer.
-            if (!app.isAppInForeground && consecutiveNetworkErrors > 0) {
-                app.isForeground.first { it }
-                consecutiveNetworkErrors = 0
-            }
 
             when (val analysisRes = apiClient.getAnalysis(analysisId)) {
                 is ApiResult.Success -> {
@@ -679,21 +698,23 @@ class ScanManager(private val app: ViraApp) {
                     val err = analysisRes.error
                     when {
                         err is AppError.NoInternet -> {
+                            val canRetryInPlace = app.isAppInForeground || ScanForegroundService.isRunning
+                            if (canRetryInPlace && consecutiveNetworkErrors < 6) {
+                                consecutiveNetworkErrors++
+                                val backoffMs = minOf(4_000L + (consecutiveNetworkErrors - 1) * 2_000L, 15_000L)
+                                _state.update {
+                                    it.copy(statusDetail = "Reconnecting to VirusTotal… ($consecutiveNetworkErrors/6)")
+                                }
+                                delayMs = backoffMs
+                                continue
+                            }
                             if (!app.isAppInForeground) {
                                 _state.update {
-                                    it.copy(statusDetail = "Waiting to resume when app is active…")
+                                    it.copy(statusDetail = "Waiting for connection to resume…")
                                 }
                                 app.isForeground.first { it }
                                 consecutiveNetworkErrors = 0
                                 delayMs = 1_000L
-                                continue
-                            }
-                            consecutiveNetworkErrors++
-                            if (consecutiveNetworkErrors <= 4) {
-                                _state.update {
-                                    it.copy(statusDetail = "Reconnecting to VirusTotal…")
-                                }
-                                delayMs = 4_000L
                                 continue
                             }
                             _state.update { it.copy(stage = ScanStage.ERROR, error = err) }
@@ -747,6 +768,12 @@ class ScanManager(private val app: ViraApp) {
     private suspend fun notifyIfBackgrounded(report: FileReport) {
         if (!app.isAppInForeground && preferences.current().completionNotifications) {
             ScanNotificationHelper.notifyScanComplete(app, report)
+        }
+    }
+
+    private suspend fun notifyUploadConfirmationIfBackgrounded(fileName: String) {
+        if (!app.isAppInForeground && preferences.current().completionNotifications) {
+            ScanNotificationHelper.notifyUploadConfirmationNeeded(app, fileName)
         }
     }
 }

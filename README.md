@@ -32,6 +32,7 @@ app/src/main/java/dev/vira/app/
   domain/
     model/                    # Immutable domain models & AppError
     usecase/                  # Application-scoped ScanManager
+  service/                    # On-demand dataSync foreground service for background scans
   ui/
     components/               # ViraLogoMark, Vira-Stream scan animation, file rows, rate-limit banner
     glass/                    # AGSL metallic silk shader & Liquid Glass components

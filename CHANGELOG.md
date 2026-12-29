@@ -4,6 +4,28 @@ All notable changes to **Vira** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] — 2026-12-29 *(Stable)*
+
+Promotes `1.1.2-beta.1` to the stable channel.
+
+### Highlights
+- **Uninterrupted background scanning (`ScanForegroundService`):** On-demand `dataSync` foreground service keeps hashing, uploads, and VirusTotal analysis polling alive when switching apps or locking the screen, then stops automatically once idle, completed, errored, cancelled, or awaiting upload confirmation.
+- **Live progress & upload-confirmation notifications:** Silent low-importance `Active scans` channel with stage, filename, real progress (throttled at 500 ms), partial engine count, tap-to-open-scan, and a **Cancel** action button. Sends a tap-to-review notification if a hash-first check returns `404` while backgrounded (still never auto-uploading).
+- **Resilient background polling:** Removed the unconditional pause-until-foreground freeze before polls. Transient `NoInternet` errors retry with bounded backoff (up to 6 attempts: 4 s → 15 s) while the foreground service runs, falling back to wait-for-resume only if connectivity stays down or the OS blocked foreground promotion.
+- **Android 14–16 compliant:** Declares `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` with Android 15+ `onTimeout()` safety and `START_NOT_STICKY`.
+- **In-place upgrade numbering:** `versionCode = 15` (`1.1.2`) upgrades cleanly over `1.1.2-beta.1` (`14`) and `1.1.1` (`13`).
+
+## [1.1.2-beta.1] — 2026-12-29 *(Test Beta)*
+
+### Added
+- **Uninterrupted background scanning (`ScanForegroundService`):** Added a lightweight, on-demand `dataSync` foreground service that runs **only while a scan, upload, or analysis poll is active** and stops immediately when idle, completed, errored, cancelled, or awaiting upload confirmation.
+  - Declares `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` permissions (Android 14–16 compliant) with Android 15+ `onTimeout()` safety and `START_NOT_STICKY` lifecycle.
+  - Displays a silent low-importance ongoing notification showing live stage, filename, real hashing/uploading progress (throttled at 500 ms), partial engine count, tap-to-open-scan, and a **Cancel** action button.
+  - Sends a tap-to-review notification if a hash-first check returns no existing report while backgrounded so you can confirm or cancel upload.
+
+### Fixed
+- **Background scan pausing/stalling:** Removed the unconditional pause-until-foreground behavior during polling so VirusTotal analysis continues in the background even when switching apps or locking the screen. Transient `NoInternet` errors now retry cleanly with bounded backoff (up to 6 attempts: 4 s → 15 s) while the foreground service is active, falling back to wait-for-resume only if connectivity stays down or the OS blocked foreground promotion.
+
 ## [1.1.1] — 2026-12-27 *(Stable)*
 
 Promotes `1.1.1-beta.1` to the stable channel.

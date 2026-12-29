@@ -140,6 +140,23 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        // Handle tap on an ongoing scan progress or upload-confirmation notification
+        val openScan = runCatching {
+            intent.getBooleanExtra(ScanNotificationHelper.EXTRA_OPEN_SCAN_SCREEN, false)
+        }.getOrDefault(false)
+        if (openScan) {
+            runCatching { intent.removeExtra(ScanNotificationHelper.EXTRA_OPEN_SCAN_SCREEN) }
+            val targetRoute = if (app.scanManager.state.value.stage == ScanStage.COMPLETED &&
+                app.scanManager.state.value.completedReport != null
+            ) {
+                Routes.RESULTS
+            } else {
+                Routes.SCAN
+            }
+            pendingRouteEvent.value = RouteRequest(targetRoute, ++routeRequestSeq)
+            return
+        }
+
         // Prevent re-processing the same share intent across configuration changes
         val alreadyHandled = runCatching {
             intent.getBooleanExtra(EXTRA_SHARE_INTENT_HANDLED, false)
